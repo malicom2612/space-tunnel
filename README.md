@@ -13,6 +13,16 @@ npm run dev
 
 Add `?debug` to the URL (or press the backquote key, or enable **Show FPS** in settings) for FPS and draw calls.
 
+## Preview by link
+
+Every push to `main` or the Stage 1 branch is checked, built and published to GitHub Pages by
+`.github/workflows/pages.yml`: <https://malicom2612.github.io/space-tunnel/>
+
+One-time setup in the repository settings:
+
+1. **Pages** → Build and deployment → Source: **GitHub Actions**.
+2. **Environments** → `github-pages` → Deployment branches: add `claude/blissful-volta-w4ncuc`.
+
 ## Controls
 
 | Action    | Desktop            | Touch                  | Gamepad (standard layout) |
