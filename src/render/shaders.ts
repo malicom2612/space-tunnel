@@ -191,3 +191,83 @@ void main() {
   col = mix(col, vColor.rgb, vColor.a);
   gl_FragColor = vec4(present(mix(col, fogColor, fogAmount(vPos))), 1.0);
 }`;
+
+/** Everything short-lived. Premultiplied alpha: 0 adds light, 1 covers. */
+store['fxVertexShader'] = `
+precision highp float;
+attribute vec3 position;
+attribute vec4 color;
+attribute vec3 shape;
+uniform mat4 viewProjection;
+varying vec3 vPos;
+varying vec4 vColor;
+varying vec3 vShape;
+void main() {
+  vPos = position;
+  vColor = color;
+  vShape = shape;
+  gl_Position = viewProjection * vec4(position, 1.0);
+}`;
+
+store['fxFragmentShader'] = `
+${COMMON}
+varying vec3 vPos;
+varying vec4 vColor;
+varying vec3 vShape;
+void main() {
+  vec2 p = vShape.xy;
+  // Fade what passes right by the camera, or it fills the screen with hard edges.
+  float keep = (1.0 - fogAmount(vPos)) * smoothstep(0.4, 1.6, distance(vPos, eye));
+  float glow;
+  float cover = 0.0;
+  if (vShape.z < 0.5) {
+    float w = 1.0 - abs(p.x);
+    glow = w * w * smoothstep(-1.0, 0.4, p.y) * smoothstep(1.0, 0.7, p.y);
+  } else if (vShape.z < 1.5) {
+    float r = max(0.0, 1.0 - length(p));
+    glow = r * r;
+  } else if (vShape.z < 2.5) {
+    float a = atan(p.y, p.x);
+    float edge = 0.62 + 0.14 * sin(a * 5.0) + 0.1 * sin(a * 11.0 + 1.7);
+    float r = length(p) / edge;
+    cover = vColor.a * 0.85 * smoothstep(1.3, 0.3, r) * keep;
+    glow = smoothstep(0.8, 0.0, r);
+  } else {
+    float t = p.y * 0.5 + 0.5;
+    float w = max(0.0, 1.0 - abs(p.x) / (1.0 - t * 0.8));
+    glow = w * (1.0 - t) * (1.0 - t);
+  }
+  gl_FragColor = vec4(vColor.rgb * glow * keep, cover);
+}`;
+
+store['dustVertexShader'] = `
+precision highp float;
+attribute vec3 position;
+attribute vec2 corner;
+uniform mat4 viewProjection;
+uniform vec3 eye;
+uniform vec3 velocity;
+varying float vAlpha;
+varying vec2 vCorner;
+void main() {
+  const float box = 22.0;
+  vec3 rel = mod(position * box - eye, box) - box * 0.5;
+  float speed = length(velocity);
+  vec3 dir = speed > 0.5 ? velocity / speed : vec3(0.0, 1.0, 0.0);
+  vec3 p = eye + rel - dir * (corner.y - 0.5) * (0.03 + speed * 0.028);
+  vec3 side = normalize(cross(dir, rel) + 0.0001) * (0.008 + 0.0012 * length(rel));
+  float d = length(rel);
+  vAlpha = smoothstep(0.8, 2.5, d) * smoothstep(box * 0.5, box * 0.25, d) * (0.25 + 0.5 * min(speed / 16.0, 1.0));
+  vCorner = vec2(corner.x, corner.y * 2.0 - 1.0);
+  gl_Position = viewProjection * vec4(p + side * corner.x, 1.0);
+}`;
+
+store['dustFragmentShader'] = `
+precision highp float;
+uniform vec3 accent;
+varying float vAlpha;
+varying vec2 vCorner;
+void main() {
+  float a = (1.0 - abs(vCorner.x)) * (1.0 - vCorner.y * vCorner.y) * vAlpha;
+  gl_FragColor = vec4((accent * 0.5 + 0.4) * a, 1.0);
+}`;

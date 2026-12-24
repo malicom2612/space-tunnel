@@ -33,6 +33,7 @@ const FIELDS: Field[] = [
     type: 'select',
     options: ['auto', 'low', 'medium', 'high'],
   },
+  { path: 'cameraMotion', label: 'Camera motion', type: 'toggle' },
   { path: 'showStats', label: 'Show FPS', type: 'toggle' },
 ];
 

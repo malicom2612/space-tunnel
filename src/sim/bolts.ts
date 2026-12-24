@@ -1,5 +1,5 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { raycast, type Triangle } from './collision';
+import { raycastHit, type Triangle } from './collision';
 import { localAxis, type Ship } from './ship';
 import { TUNING } from './tuning';
 
@@ -9,11 +9,19 @@ export interface Bolt {
   life: number;
 }
 
+/** Where a bolt hit a wall. */
+export interface Impact {
+  position: Vector3;
+  normal: Vector3;
+}
+
 /** Minimal weapon: enough to prove the fire button works on every input scheme. */
 export class Bolts {
   readonly active: Bolt[] = [];
   private cooldown = 0;
   fired = 0;
+  /** Hits since the view last took them (it empties this list). */
+  readonly impacts: Impact[] = [];
 
   step(ship: Ship, fire: boolean, walls: readonly Triangle[], dt: number): void {
     this.cooldown = Math.max(0, this.cooldown - dt);
@@ -22,7 +30,12 @@ export class Bolts {
       const travel = TUNING.boltSpeed * dt;
       const dir = bolt.velocity.normalizeToNew();
       bolt.life -= dt;
-      if (bolt.life <= 0 || raycast(walls, bolt.position, dir, travel) !== null) {
+      const hit = raycastHit(walls, bolt.position, dir, travel);
+      if (hit) {
+        const position = bolt.position.add(dir.scale(hit.distance));
+        this.impacts.push({ position, normal: hit.normal });
+      }
+      if (hit || bolt.life <= 0) {
         this.active.splice(i, 1);
       } else {
         bolt.position.addInPlace(dir.scale(travel));

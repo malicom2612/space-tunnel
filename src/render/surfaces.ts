@@ -89,7 +89,7 @@ class Canvas {
   rivet(x: number, y: number, r: number): void {
     this.rect(x - r, y - r, r * 2, r * 2, (i, u, v) => {
       const d = Math.hypot(u - 0.5, v - 0.5) * 2;
-      if (d < 1) this.height[i]! += 0.6 * Math.sqrt(1 - d * d);
+      if (d < 1) this.height[i]! += 0.6 * (1 - d * d);
     });
   }
 

@@ -55,6 +55,7 @@ const input = new InputManager(canvas, ui, settings, {
 const applySettings = () => {
   input.apply(settings);
   view.setQuality(settings.quality);
+  view.motion = settings.cameraMotion;
   stats.visible = settings.showStats || debug;
 };
 const panel = createSettingsPanel(settings, (next) => {
@@ -165,7 +166,7 @@ view.engine.runRenderLoop(() => {
     minimap.draw(ship);
   }
   last = now;
-  view.render(pose, bolts.active, dt);
+  view.render(pose, ship, bolts, playing ? dt : 0);
   stats.frame(
     () =>
       `draw calls ${view.drawCalls}\ntriangles ${view.triangles}\nquality ${view.quality}\ninput ${input.mode}`,

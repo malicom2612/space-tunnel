@@ -6,19 +6,22 @@ import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
-import type { Bolt } from '../sim/bolts';
+import type { Bolts } from '../sim/bolts';
 import { raycast } from '../sim/collision';
-import { localAxis } from '../sim/ship';
+import { localAxis, type Ship } from '../sim/ship';
+import { TUNING } from '../sim/tuning';
 import { buildLevelVisual } from '../world/levelVisual';
-import type { Rgb } from '../world/path';
 import type { Level } from '../world/testLevel';
-import { HullMesh } from './hull';
+import { Dust } from './dust';
+import { Fx, type Flame } from './fx';
+import type { HullMesh } from './hull';
 import { Materials } from './materials';
 import { glowMesh, hullMesh, surfaceMesh } from './meshes';
 import { PROFILES, QualityGovernor, type Quality } from './quality';
+import { buildCockpit, buildShipHull, ENGINES } from './shipModel';
 import { buildSurfaces } from './surfaces';
 
-const MAX_BOLTS = 12;
+const BASE_FOV = 0.9;
 const FOG_DENSITY = 0.016;
 
 export type QualitySetting = 'auto' | Quality;
@@ -39,7 +42,12 @@ export class View {
   private readonly halo: ShaderMaterial;
   private readonly hull: ShaderMaterial;
   private readonly shipMesh: Mesh;
-  private readonly boltMeshes: Mesh[] = [];
+  private readonly cockpit: Mesh;
+  private readonly fx: Fx;
+  private readonly dust: Dust;
+  private readonly sway = new Vector3();
+  private bank = 0;
+  private lastFired = 0;
   private readonly instrumentation: SceneInstrumentation;
   private readonly fog = new Color3();
   private readonly accent = new Color3();
@@ -50,6 +58,8 @@ export class View {
   private postWanted = false;
   private time = 0;
   thirdPerson = false;
+  /** Camera bank, sway and speed zoom. Off for players who get motion sick. */
+  motion = true;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -66,7 +76,7 @@ export class View {
     this.camera = new TargetCamera('camera', Vector3.Zero(), this.scene);
     this.camera.minZ = 0.1;
     this.camera.maxZ = 400;
-    this.camera.fov = 0.9;
+    this.camera.fov = BASE_FOV;
     this.camera.rotationQuaternion = Quaternion.Identity();
     this.camera.updateUpVectorFromRotation = true;
 
@@ -91,8 +101,12 @@ export class View {
       mesh.freezeWorldMatrix();
     }
 
-    this.shipMesh = this.buildShip();
-    for (let i = 0; i < MAX_BOLTS; i++) this.boltMeshes.push(this.buildBolt(i));
+    this.shipMesh = this.moving('ship', buildShipHull());
+    this.cockpit = this.moving('cockpit', buildCockpit());
+    // Drawn over the level, so walls never poke through the canopy.
+    this.cockpit.renderingGroupId = 1;
+    this.dust = new Dust(this.scene, this.materials);
+    this.fx = new Fx(this.scene, this.materials);
     this.instrumentation = new SceneInstrumentation(this.scene);
     this.applyQuality();
   }
@@ -104,68 +118,63 @@ export class View {
     return mesh;
   }
 
-  private buildShip(): Mesh {
-    const hull = new HullMesh();
-    const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
-    const nose = v(0, 0, 0.9);
-    const top = v(0, 0.22, -0.4);
-    const bottom = v(0, -0.15, -0.4);
-    const left = v(-0.7, -0.05, -0.55);
-    const right = v(0.7, -0.05, -0.55);
-    const grey: Rgb = [0.3, 0.33, 0.38];
-    hull.tri(nose, top, left, grey);
-    hull.tri(nose, right, top, grey);
-    hull.tri(nose, left, bottom, grey);
-    hull.tri(nose, bottom, right, grey);
-    hull.tri(top, bottom, left, [0.1, 0.9, 1], 1);
-    hull.tri(top, right, bottom, [1, 0.4, 0.05], 1);
-    return this.moving('ship', hull);
-  }
-
-  private buildBolt(index: number): Mesh {
-    const hull = new HullMesh();
-    const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
-    const s = 0.05;
-    const ring = [v(s, 0, 0), v(0, s, 0), v(-s, 0, 0), v(0, -s, 0)];
-    for (let i = 0; i < 4; i++) {
-      for (const tip of [v(0, 0, 0.9), v(0, 0, -0.9)]) {
-        hull.tri(ring[i]!, ring[(i + 1) % 4]!, tip, [3, 2, 0.6], 1);
-      }
-    }
-    return this.moving(`bolt${index}`, hull);
-  }
-
-  render(pose: Pose, bolts: readonly Bolt[], dt: number): void {
+  /** `dt` is 0 while the game is paused, which freezes all effects. */
+  render(pose: Pose, ship: Ship, bolts: Bolts, dt: number): void {
     this.time += dt;
-    const rotation = this.camera.rotationQuaternion!;
-    rotation.copyFrom(pose.orientation);
-    this.camera.position.copyFrom(pose.position);
+    const camera = this.camera;
+    const right = localAxis(pose.orientation, 1, 0, 0);
+    const up = localAxis(pose.orientation, 0, 1, 0);
+    const forward = localAxis(pose.orientation, 0, 0, 1);
+    const speed = ship.velocity.length() / TUNING.maxSpeed;
+    const strafe = Vector3.Dot(ship.velocity, right) / TUNING.maxSpeed;
+    const thrust = Math.max(0, Vector3.Dot(ship.velocity, forward) / TUNING.maxSpeed);
+
+    // Lean into turns. Rolling about the view axis never moves the aim point.
+    const follow = 1 - Math.exp(-dt * 6);
+    const turn = this.turnRate(ship);
+    const lean = this.motion ? Math.max(-0.16, Math.min(0.16, turn.x * 0.05 + strafe * 0.07)) : 0;
+    this.bank += (lean - this.bank) * follow;
+    camera.fov += (BASE_FOV + (this.motion ? 0.14 * speed * speed : 0) - camera.fov) * follow;
+    const bank = Quaternion.RotationAxis(Vector3.Forward(), -this.bank);
+    pose.orientation.multiplyToRef(bank, camera.rotationQuaternion!);
+    camera.position.copyFrom(pose.position);
+
     this.shipMesh.setEnabled(this.thirdPerson);
+    this.cockpit.setEnabled(!this.thirdPerson);
+    const flames: Flame[] = [];
     if (this.thirdPerson) {
       this.shipMesh.position.copyFrom(pose.position);
-      this.shipMesh.rotationQuaternion!.copyFrom(pose.orientation);
+      const roll = Quaternion.RotationAxis(Vector3.Forward(), -this.bank * 2.5);
+      const pitch = Quaternion.RotationAxis(Vector3.Right(), -turn.y * 0.08);
+      pose.orientation.multiply(roll).multiplyToRef(pitch, this.shipMesh.rotationQuaternion!);
+      const back = localAxis(this.shipMesh.rotationQuaternion!, 0, 0, -1);
+      for (const e of ENGINES) {
+        const at = localAxis(this.shipMesh.rotationQuaternion!, e.x, e.y, e.z);
+        flames.push({ position: at.addInPlace(pose.position), direction: back, power: thrust });
+      }
       // Chase camera, pulled in so it never ends up behind a wall.
-      const offset = localAxis(pose.orientation, 0, 1.3, -4.5);
+      const offset = localAxis(pose.orientation, 0, 1.15, -3.8);
       const length = offset.length();
       const dir = offset.scale(1 / length);
       const hit = raycast(this.level.triangles, pose.position, dir, length + 0.3);
       const reach = hit === null ? length : Math.max(0, hit - 0.3);
-      this.camera.position.addInPlace(dir.scale(reach));
+      camera.position.addInPlace(dir.scale(reach));
+    } else {
+      this.placeCockpit(turn, strafe, speed, follow);
     }
 
-    this.boltMeshes.forEach((mesh, i) => {
-      const bolt = bolts[i];
-      mesh.setEnabled(!!bolt);
-      if (!bolt) return;
-      mesh.position.copyFrom(bolt.position);
-      const dir = bolt.velocity.normalizeToNew();
-      Quaternion.FromUnitVectorsToRef(Vector3.Forward(), dir, mesh.rotationQuaternion!);
-    });
+    if (bolts.fired !== this.lastFired) {
+      this.lastFired = bolts.fired;
+      this.fx.muzzle(pose.position.add(forward.scale(1.2)).addInPlace(up.scale(-0.3)));
+    }
+    for (const impact of bolts.impacts.splice(0)) this.fx.impact(impact);
+    this.fx.update(dt, camera.position, right, up, bolts.active, flames);
+    this.dust.update(ship.velocity, this.accent);
 
     this.updateZone(pose.position, dt);
-    this.materials.update(this.camera.position, this.fog, FOG_DENSITY, !!this.post);
+    this.materials.update(camera.position, this.fog, FOG_DENSITY, !!this.post);
     this.surface.setVector3('lampPos', pose.position);
-    this.surface.setVector3('lampDir', localAxis(pose.orientation, 0, 0, 1));
+    this.surface.setVector3('lampDir', forward);
     this.neon.setFloat('time', this.time);
     this.neon.setFloat('halo', 0);
     this.halo.setFloat('time', this.time);
@@ -174,6 +183,42 @@ export class View {
     this.hull.setVector3('upDir', Vector3.Up());
     this.scene.render();
     if (this.setting === 'auto' && dt > 0 && this.governor.frame(dt)) this.applyQuality();
+  }
+
+  /** Smoothed turn rate (x = right, y = up), including mouse and touch look. */
+  private turnRate(ship: Ship): { x: number; y: number } {
+    const look = TUNING.lookSmoothing > 0 ? 1 / TUNING.lookSmoothing : 0;
+    const clamp = (v: number) => Math.max(-3, Math.min(3, v));
+    return {
+      x: clamp(ship.yawRate + ship.pendingYaw * look),
+      y: clamp(ship.pitchRate + ship.pendingPitch * look),
+    };
+  }
+
+  /** The canopy lags a little behind the view, like a head moving in a seat. */
+  private placeCockpit(
+    turn: { x: number; y: number },
+    strafe: number,
+    speed: number,
+    follow: number,
+  ): void {
+    const camera = this.camera;
+    const amount = this.motion ? 1 : 0;
+    const shake = amount * speed * speed * 0.0012;
+    this.sway.x += ((-turn.x * 0.012 - strafe * 0.02) * amount - this.sway.x) * follow;
+    this.sway.y += (-turn.y * 0.01 * amount - this.sway.y) * follow;
+    const q = camera.rotationQuaternion!;
+    const offset = localAxis(
+      q,
+      this.sway.x + Math.sin(this.time * 61) * shake,
+      this.sway.y + Math.sin(this.time * 47) * shake,
+      0,
+    );
+    camera.position.addToRef(offset, this.cockpit.position);
+    this.cockpit.rotationQuaternion!.copyFrom(q);
+    // Stretch to the screen so the frame hugs its edges at any aspect and zoom.
+    const zoom = Math.tan(camera.fov / 2) / Math.tan(BASE_FOV / 2);
+    this.cockpit.scaling.set(this.engine.getAspectRatio(camera) * zoom, zoom, 1);
   }
 
   /** Blend fog and accent toward the zone the ship is in. */
@@ -187,7 +232,7 @@ export class View {
         zone = ring.zone;
       }
     }
-    const k = this.time === dt ? 1 : 1 - Math.exp(-dt * 1.5);
+    const k = this.accent.r + this.accent.g === 0 ? 1 : 1 - Math.exp(-dt * 1.5);
     Color3.LerpToRef(this.fog, new Color3(...zone.fog), k, this.fog);
     Color3.LerpToRef(this.accent, new Color3(...zone.accent), k, this.accent);
   }
@@ -213,6 +258,7 @@ export class View {
         if (this.postWanted && !this.post) this.post = createPost(this.scene, this.camera);
       });
     }
+    this.dust.setCount(PROFILES[this.quality].dust);
     this.resize();
   }
 

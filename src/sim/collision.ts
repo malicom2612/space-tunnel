@@ -63,6 +63,11 @@ function overlaps(
   );
 }
 
+export interface RayHit {
+  distance: number;
+  normal: Vector3;
+}
+
 /** Distance along the ray to the first front face, or null. `dir` must be unit length. */
 export function raycast(
   triangles: readonly Triangle[],
@@ -70,7 +75,16 @@ export function raycast(
   dir: Vector3,
   maxDist: number,
 ): number | null {
-  let best: number | null = null;
+  return raycastHit(triangles, origin, dir, maxDist)?.distance ?? null;
+}
+
+export function raycastHit(
+  triangles: readonly Triangle[],
+  origin: Vector3,
+  dir: Vector3,
+  maxDist: number,
+): RayHit | null {
+  let best: RayHit | null = null;
   const end = origin.add(dir.scale(maxDist));
   const lo = Vector3.Minimize(origin, end);
   const hi = Vector3.Maximize(origin, end);
@@ -90,7 +104,9 @@ export function raycast(
     const v = Vector3.Dot(dir, q) / det;
     if (v < -1e-6 || u + v > 1 + 1e-6) continue;
     const dist = Vector3.Dot(e2, q) / det;
-    if (dist >= 0 && dist <= maxDist && (best === null || dist < best)) best = dist;
+    if (dist >= 0 && dist <= maxDist && (best === null || dist < best.distance)) {
+      best = { distance: dist, normal: t.n };
+    }
   }
   return best;
 }

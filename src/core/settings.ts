@@ -11,6 +11,8 @@ export interface Settings {
   autoLevelStrength: number;
   touch: { size: number; opacity: number; swap: boolean };
   quality: QualityChoice;
+  /** Camera bank, cockpit sway and speed zoom. */
+  cameraMotion: boolean;
   showStats: boolean;
 }
 
@@ -23,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoLevelStrength: 1.5,
   touch: { size: 1, opacity: 0.65, swap: false },
   quality: 'auto',
+  cameraMotion: true,
   showStats: false,
 };
 
@@ -63,6 +66,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     quality: qualities.includes(r.quality as QualityChoice)
       ? (r.quality as QualityChoice)
       : d.quality,
+    cameraMotion: bool(r.cameraMotion, d.cameraMotion),
     showStats: bool(r.showStats, d.showStats),
   };
 }
