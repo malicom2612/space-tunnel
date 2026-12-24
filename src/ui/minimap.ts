@@ -1,5 +1,5 @@
 import { localAxis, type Ship } from '../sim/ship';
-import type { Ring } from '../world/testLevel';
+import type { Ring } from '../world/path';
 
 const W = 132;
 const H = 148;

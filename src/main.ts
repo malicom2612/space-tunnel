@@ -20,8 +20,7 @@ const debug = new URLSearchParams(location.search).has('debug');
 let settings = loadSettings();
 
 const level = buildTestLevel();
-const view = new View(canvas);
-view.setLevel(level.mesh);
+const view = new View(canvas, level);
 const ship = createShip(level.start);
 const bolts = new Bolts();
 const audio = new Audio();
@@ -55,6 +54,7 @@ const input = new InputManager(canvas, ui, settings, {
 
 const applySettings = () => {
   input.apply(settings);
+  view.setQuality(settings.quality);
   stats.visible = settings.showStats || debug;
 };
 const panel = createSettingsPanel(settings, (next) => {
@@ -102,8 +102,8 @@ const stepper = new FixedStepper((dt) => {
   previous.position.copyFrom(ship.position);
   previous.orientation.copyFrom(ship.orientation);
   const fired = bolts.fired;
-  stepShip(ship, input.state, settings, level.mesh.triangles, dt);
-  bolts.step(ship, input.state.fire, level.mesh.triangles, dt);
+  stepShip(ship, input.state, settings, level.triangles, dt);
+  bolts.step(ship, input.state.fire, level.triangles, dt);
   if (bolts.fired !== fired) audio.shot();
 });
 
@@ -156,22 +156,23 @@ updateNotices();
 let last = performance.now();
 view.engine.runRenderLoop(() => {
   const now = performance.now();
+  const dt = (now - last) / 1000;
   input.poll();
   if (playing) {
-    const alpha = stepper.advance((now - last) / 1000);
+    const alpha = stepper.advance(dt);
     Vector3.LerpToRef(previous.position, ship.position, alpha, pose.position);
     Quaternion.SlerpToRef(previous.orientation, ship.orientation, alpha, pose.orientation);
     minimap.draw(ship);
   }
   last = now;
-  view.render(pose, bolts.active);
+  view.render(pose, bolts.active, dt);
   stats.frame(
     () =>
-      `draw calls ${view.drawCalls}\ntriangles ${level.mesh.positions.length / 9}\ninput ${input.mode}`,
+      `draw calls ${view.drawCalls}\ntriangles ${view.triangles}\nquality ${view.quality}\ninput ${input.mode}`,
   );
 });
 
 if (debug) {
   // Read-only peek for automated browser checks.
-  Object.assign(window, { __game: { ship, bolts, input } });
+  Object.assign(window, { __game: { ship, bolts, input, view } });
 }

@@ -1,18 +1,27 @@
 import { TargetCamera } from '@babylonjs/core/Cameras/targetCamera';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import type { Bolt } from '../sim/bolts';
 import { raycast } from '../sim/collision';
 import { localAxis } from '../sim/ship';
-import { addTriangle, emptyMesh, type MeshData, type Rgb } from '../world/meshData';
+import { buildLevelVisual } from '../world/levelVisual';
+import type { Rgb } from '../world/path';
+import type { Level } from '../world/testLevel';
+import { HullMesh } from './hull';
+import { Materials } from './materials';
+import { glowMesh, hullMesh, surfaceMesh } from './meshes';
+import { PROFILES, QualityGovernor, type Quality } from './quality';
+import { buildSurfaces } from './surfaces';
 
 const MAX_BOLTS = 12;
+const FOG_DENSITY = 0.016;
+
+export type QualitySetting = 'auto' | Quality;
 
 export interface Pose {
   position: Vector3;
@@ -24,103 +33,110 @@ export class View {
   readonly engine: Engine;
   private readonly scene: Scene;
   private readonly camera: TargetCamera;
+  private readonly materials: Materials;
+  private readonly surface: ShaderMaterial;
+  private readonly neon: ShaderMaterial;
+  private readonly halo: ShaderMaterial;
+  private readonly hull: ShaderMaterial;
   private readonly shipMesh: Mesh;
   private readonly boltMeshes: Mesh[] = [];
   private readonly instrumentation: SceneInstrumentation;
-  private level: MeshData = emptyMesh();
+  private readonly fog = new Color3();
+  private readonly accent = new Color3();
+  private readonly governor: QualityGovernor;
+  private readonly guess: Quality;
+  private setting: QualitySetting = 'auto';
+  private post: { dispose(): void } | null = null;
+  private postWanted = false;
+  private time = 0;
   thirdPerson = false;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    private readonly level: Level,
+  ) {
+    // Antialiasing here serves the profiles without post-processing.
     this.engine = new Engine(canvas, true, { powerPreference: 'high-performance' });
+    this.guess = matchMedia('(pointer: coarse)').matches ? 'medium' : 'high';
+    this.governor = new QualityGovernor(this.guess);
     this.scene = new Scene(this.engine);
-    const fog = new Color3(0.02, 0.024, 0.05);
-    this.scene.clearColor = new Color4(fog.r, fog.g, fog.b, 1);
-    this.scene.fogMode = Scene.FOGMODE_EXP2;
-    this.scene.fogDensity = 0.011;
-    this.scene.fogColor = fog;
+    this.scene.clearColor = new Color4(0, 0, 0, 1);
     this.scene.skipPointerMovePicking = true;
 
     this.camera = new TargetCamera('camera', Vector3.Zero(), this.scene);
     this.camera.minZ = 0.1;
-    this.camera.maxZ = 600;
+    this.camera.maxZ = 400;
+    this.camera.fov = 0.9;
     this.camera.rotationQuaternion = Quaternion.Identity();
     this.camera.updateUpVectorFromRotation = true;
+
+    this.materials = new Materials(this.scene);
+    const small = matchMedia('(pointer: coarse)').matches;
+    const maps = buildSurfaces(small ? 256 : 512);
+    this.surface = this.materials.surface(maps, PROFILES[this.guess].anisotropy);
+    const glow = { attributes: ['position', 'color', 'along'], uniforms: ['time', 'halo'] };
+    this.neon = this.materials.create('glow', glow);
+    this.halo = this.materials.create('glow', { ...glow, blend: 'add' });
+    this.hull = this.materials.create('hull', {
+      attributes: ['position', 'normal', 'color'],
+      uniforms: ['accent', 'upDir'],
+    });
+
+    const visual = buildLevelVisual(level);
+    for (const mesh of [
+      surfaceMesh(this.scene, this.surface, visual.surface),
+      glowMesh(this.scene, 'neon', this.neon, visual.neon),
+      glowMesh(this.scene, 'halo', this.halo, visual.halo),
+    ]) {
+      mesh.freezeWorldMatrix();
+    }
 
     this.shipMesh = this.buildShip();
     for (let i = 0; i < MAX_BOLTS; i++) this.boltMeshes.push(this.buildBolt(i));
     this.instrumentation = new SceneInstrumentation(this.scene);
-    this.resize();
+    this.applyQuality();
   }
 
-  setLevel(data: MeshData): void {
-    this.level = data;
-    const mesh = this.toMesh('level', data);
-    mesh.freezeWorldMatrix();
-  }
-
-  private toMesh(name: string, data: MeshData): Mesh {
-    const mesh = new Mesh(name, this.scene);
-    const vertices = new VertexData();
-    const count = data.positions.length / 3;
-    vertices.positions = data.positions;
-    vertices.indices = Array.from({ length: count }, (_, i) => i);
-    const colors = new Array<number>(count * 4).fill(1);
-    for (let i = 0; i < count; i++) {
-      for (let k = 0; k < 3; k++) colors[i * 4 + k] = data.colors[i * 3 + k]!;
-    }
-    vertices.colors = colors;
-    vertices.applyToMesh(mesh);
-    // Lighting is baked into vertex colours.
-    const material = new StandardMaterial(`${name}-material`, this.scene);
-    material.disableLighting = true;
-    material.emissiveColor = Color3.White();
-    material.backFaceCulling = false;
-    material.freeze();
-    mesh.material = material;
-    mesh.isPickable = false;
+  private moving(name: string, hull: HullMesh): Mesh {
+    const mesh = hullMesh(this.scene, name, this.hull, hull);
+    mesh.rotationQuaternion = Quaternion.Identity();
+    mesh.setEnabled(false);
     return mesh;
   }
 
   private buildShip(): Mesh {
-    const data = emptyMesh();
+    const hull = new HullMesh();
     const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
     const nose = v(0, 0, 0.9);
     const top = v(0, 0.22, -0.4);
     const bottom = v(0, -0.15, -0.4);
     const left = v(-0.7, -0.05, -0.55);
     const right = v(0.7, -0.05, -0.55);
-    const faces: [Vector3, Vector3, Vector3, Rgb][] = [
-      [nose, top, left, [0.55, 0.65, 0.8]],
-      [nose, right, top, [0.42, 0.5, 0.65]],
-      [nose, left, bottom, [0.25, 0.3, 0.4]],
-      [nose, bottom, right, [0.2, 0.24, 0.34]],
-      [top, bottom, left, [0.1, 0.9, 1]],
-      [top, right, bottom, [1, 0.55, 0.1]],
-    ];
-    for (const [a, b, c, color] of faces) addTriangle(data, a, b, c, color, false);
-    const mesh = this.toMesh('ship', data);
-    mesh.rotationQuaternion = Quaternion.Identity();
-    mesh.setEnabled(false);
-    return mesh;
+    const grey: Rgb = [0.3, 0.33, 0.38];
+    hull.tri(nose, top, left, grey);
+    hull.tri(nose, right, top, grey);
+    hull.tri(nose, left, bottom, grey);
+    hull.tri(nose, bottom, right, grey);
+    hull.tri(top, bottom, left, [0.1, 0.9, 1], 1);
+    hull.tri(top, right, bottom, [1, 0.4, 0.05], 1);
+    return this.moving('ship', hull);
   }
 
   private buildBolt(index: number): Mesh {
-    const data = emptyMesh();
+    const hull = new HullMesh();
     const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
-    const s = 0.08;
+    const s = 0.05;
     const ring = [v(s, 0, 0), v(0, s, 0), v(-s, 0, 0), v(0, -s, 0)];
     for (let i = 0; i < 4; i++) {
-      for (const tip of [v(0, 0, 0.7), v(0, 0, -0.7)]) {
-        addTriangle(data, ring[i]!, ring[(i + 1) % 4]!, tip, [1, 0.95, 0.4], false);
+      for (const tip of [v(0, 0, 0.9), v(0, 0, -0.9)]) {
+        hull.tri(ring[i]!, ring[(i + 1) % 4]!, tip, [3, 2, 0.6], 1);
       }
     }
-    const mesh = this.toMesh(`bolt${index}`, data);
-    mesh.rotationQuaternion = Quaternion.Identity();
-    mesh.setEnabled(false);
-    return mesh;
+    return this.moving(`bolt${index}`, hull);
   }
 
-  render(pose: Pose, bolts: readonly Bolt[]): void {
+  render(pose: Pose, bolts: readonly Bolt[], dt: number): void {
+    this.time += dt;
     const rotation = this.camera.rotationQuaternion!;
     rotation.copyFrom(pose.orientation);
     this.camera.position.copyFrom(pose.position);
@@ -145,18 +161,73 @@ export class View {
       const dir = bolt.velocity.normalizeToNew();
       Quaternion.FromUnitVectorsToRef(Vector3.Forward(), dir, mesh.rotationQuaternion!);
     });
+
+    this.updateZone(pose.position, dt);
+    this.materials.update(this.camera.position, this.fog, FOG_DENSITY, !!this.post);
+    this.surface.setVector3('lampPos', pose.position);
+    this.surface.setVector3('lampDir', localAxis(pose.orientation, 0, 0, 1));
+    this.neon.setFloat('time', this.time);
+    this.neon.setFloat('halo', 0);
+    this.halo.setFloat('time', this.time);
+    this.halo.setFloat('halo', PROFILES[this.quality].halo);
+    this.hull.setColor3('accent', this.accent);
+    this.hull.setVector3('upDir', Vector3.Up());
     this.scene.render();
+    if (this.setting === 'auto' && dt > 0 && this.governor.frame(dt)) this.applyQuality();
+  }
+
+  /** Blend fog and accent toward the zone the ship is in. */
+  private updateZone(position: Vector3, dt: number): void {
+    let best = Infinity;
+    let zone = this.level.rings[0]!.zone;
+    for (const ring of this.level.rings) {
+      const d = Vector3.DistanceSquared(ring.center, position);
+      if (d < best) {
+        best = d;
+        zone = ring.zone;
+      }
+    }
+    const k = this.time === dt ? 1 : 1 - Math.exp(-dt * 1.5);
+    Color3.LerpToRef(this.fog, new Color3(...zone.fog), k, this.fog);
+    Color3.LerpToRef(this.accent, new Color3(...zone.accent), k, this.accent);
+  }
+
+  get quality(): Quality {
+    return this.setting === 'auto' ? this.governor.quality : this.setting;
+  }
+
+  setQuality(setting: QualitySetting): void {
+    if (setting === this.setting) return;
+    this.setting = setting;
+    this.applyQuality();
+  }
+
+  private applyQuality(): void {
+    this.postWanted = PROFILES[this.quality].post;
+    if (!this.postWanted) {
+      this.post?.dispose();
+      this.post = null;
+    } else if (!this.post) {
+      void import('./post').then(({ createPost }) => {
+        // The setting may have changed while loading.
+        if (this.postWanted && !this.post) this.post = createPost(this.scene, this.camera);
+      });
+    }
+    this.resize();
   }
 
   resize(): void {
-    // Cap the pixel ratio: phones at 3x would render 9x the pixels for little gain.
-    const coarse = matchMedia('(pointer: coarse)').matches;
-    const ratio = Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2);
+    const scale = this.setting === 'auto' ? this.governor.scale : 1;
+    const ratio = Math.min(window.devicePixelRatio || 1, PROFILES[this.quality].maxRatio) * scale;
     this.engine.setHardwareScalingLevel(1 / ratio);
     this.engine.resize();
   }
 
   get drawCalls(): number {
     return this.instrumentation.drawCallsCounter.current;
+  }
+
+  get triangles(): number {
+    return Math.round(this.scene.getActiveIndices() / 3);
   }
 }

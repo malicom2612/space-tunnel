@@ -1,5 +1,7 @@
 export type Scheme = 'auto' | 'desktop' | 'touch' | 'gamepad';
 
+export type QualityChoice = 'auto' | 'low' | 'medium' | 'high';
+
 export interface Settings {
   scheme: Scheme;
   sensitivity: number;
@@ -8,6 +10,7 @@ export interface Settings {
   autoLevel: boolean;
   autoLevelStrength: number;
   touch: { size: number; opacity: number; swap: boolean };
+  quality: QualityChoice;
   showStats: boolean;
 }
 
@@ -19,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoLevel: true,
   autoLevelStrength: 1.5,
   touch: { size: 1, opacity: 0.65, swap: false },
+  quality: 'auto',
   showStats: false,
 };
 
@@ -43,6 +47,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   const num = (v: unknown, fallback: number, { min, max }: { min: number; max: number }) =>
     typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
   const schemes: Scheme[] = ['auto', 'desktop', 'touch', 'gamepad'];
+  const qualities: QualityChoice[] = ['auto', 'low', 'medium', 'high'];
   return {
     scheme: schemes.includes(r.scheme as Scheme) ? (r.scheme as Scheme) : d.scheme,
     sensitivity: num(r.sensitivity, d.sensitivity, LIMITS.sensitivity),
@@ -55,6 +60,9 @@ export function sanitizeSettings(raw: unknown): Settings {
       opacity: num(t.opacity, d.touch.opacity, LIMITS.opacity),
       swap: bool(t.swap, d.touch.swap),
     },
+    quality: qualities.includes(r.quality as QualityChoice)
+      ? (r.quality as QualityChoice)
+      : d.quality,
     showStats: bool(r.showStats, d.showStats),
   };
 }

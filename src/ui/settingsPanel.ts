@@ -27,6 +27,12 @@ const FIELDS: Field[] = [
   { path: 'touch.size', label: 'Touch control size', type: 'range', ...LIMITS.size },
   { path: 'touch.opacity', label: 'Touch control opacity', type: 'range', ...LIMITS.opacity },
   { path: 'touch.swap', label: 'Joystick on the right', type: 'toggle' },
+  {
+    path: 'quality',
+    label: 'Graphics quality',
+    type: 'select',
+    options: ['auto', 'low', 'medium', 'high'],
+  },
   { path: 'showStats', label: 'Show FPS', type: 'toggle' },
 ];
 

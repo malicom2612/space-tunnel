@@ -8,14 +8,14 @@ import { TUNING } from '../src/sim/tuning';
 import { buildTestLevel } from '../src/world/testLevel';
 
 const level = buildTestLevel();
-const { triangles } = level.mesh;
+const { triangles } = level;
 
 const clearance = (p: Vector3) =>
   Math.min(...triangles.map((t) => Vector3.Distance(p, closestPoint(p, t))));
 
 describe('test level', () => {
   it('is deterministic', () => {
-    expect(buildTestLevel().mesh.positions).toEqual(level.mesh.positions);
+    expect(buildTestLevel().triangles).toEqual(level.triangles);
   });
 
   it('is sealed: every ray from the path hits a front face', () => {
