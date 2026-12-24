@@ -158,3 +158,60 @@ body {
 .swap .btn-rollRight {
   --x: 178;
 }
+
+/* Settings */
+.settings {
+  display: grid;
+  gap: 8px;
+  width: min(380px, 100%);
+  text-align: left;
+  font-size: 14px;
+}
+.settings label {
+  display: grid;
+  grid-template-columns: 1fr 130px 36px;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.settings input[type='checkbox'] {
+  justify-self: start;
+  width: 22px;
+  height: 22px;
+}
+.settings input,
+.settings select {
+  accent-color: #5fd8ff;
+}
+button {
+  min-height: 40px;
+  padding: 6px 18px;
+  font: inherit;
+  color: #cfefff;
+  background: #10284a;
+  border: 1px solid #5fd8ff;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.drawer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  overflow: auto;
+  padding: 16px;
+  background: #05060dee;
+  pointer-events: auto;
+}
+.topbar {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+  opacity: 0.75;
+}

@@ -3,18 +3,26 @@ export class StatsHud {
   private readonly el = document.createElement('pre');
   private frames = 0;
   private since = performance.now();
-  visible: boolean;
+  private shown: boolean;
 
   constructor(parent: HTMLElement) {
     this.el.className = 'stats';
     parent.appendChild(this.el);
-    this.visible = new URLSearchParams(location.search).has('debug');
-    this.el.hidden = !this.visible;
+    this.shown = new URLSearchParams(location.search).has('debug');
+    this.el.hidden = !this.shown;
+  }
+
+  get visible(): boolean {
+    return this.shown;
+  }
+
+  set visible(value: boolean) {
+    this.shown = value;
+    this.el.hidden = !value;
   }
 
   toggle(): void {
     this.visible = !this.visible;
-    this.el.hidden = !this.visible;
   }
 
   /** Call once per rendered frame; the text refreshes twice a second. */
