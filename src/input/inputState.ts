@@ -1,0 +1,33 @@
+/** The only thing the simulation knows about input. Every scheme writes into this shape. */
+export interface InputState {
+  /** Strafe: -1 left .. +1 right. */
+  moveX: number;
+  /** -1 down .. +1 up. */
+  moveY: number;
+  /** -1 back .. +1 forward. */
+  moveZ: number;
+  /** Turn rate from sticks/keys: -1 left .. +1 right. */
+  yaw: number;
+  /** Turn rate: -1 nose down .. +1 nose up. */
+  pitch: number;
+  /** -1 roll left .. +1 roll right. */
+  roll: number;
+  /** Pointer-style look since the last read, in radians (+ right / + nose up). */
+  lookYaw: number;
+  lookPitch: number;
+  fire: boolean;
+}
+
+export function createInputState(): InputState {
+  return {
+    moveX: 0,
+    moveY: 0,
+    moveZ: 0,
+    yaw: 0,
+    pitch: 0,
+    roll: 0,
+    lookYaw: 0,
+    lookPitch: 0,
+    fire: false,
+  };
+}
