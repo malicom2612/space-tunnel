@@ -11,3 +11,20 @@ body {
   height: 100%;
   outline: none;
 }
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  color: #cfefff;
+}
+.stats {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top));
+  left: calc(8px + env(safe-area-inset-left));
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+  background: #0008;
+  border-radius: 6px;
+}
