@@ -48,3 +48,113 @@ body {
   border: 1px solid #cfefffaa;
   border-radius: 50%;
 }
+
+/* Touch controls */
+.touch {
+  position: absolute;
+  inset: 0;
+  opacity: var(--opacity, 0.6);
+  --pad-l: calc(12px + env(safe-area-inset-left));
+  --pad-r: calc(12px + env(safe-area-inset-right));
+  --pad-b: calc(12px + env(safe-area-inset-bottom));
+  --u: calc(var(--size, 1) * 1px);
+}
+.touch > * {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+}
+.zone {
+  top: 0;
+  bottom: 0;
+  width: 50%;
+}
+.zone-move {
+  left: 0;
+}
+.zone-look {
+  right: 0;
+}
+.swap .zone-move {
+  left: 50%;
+}
+.swap .zone-look {
+  right: 50%;
+}
+.touch > .stick {
+  pointer-events: none;
+  left: calc(var(--pad-l) + 90 * var(--u));
+  top: calc(100% - var(--pad-b) - 90 * var(--u));
+  width: calc(120 * var(--u));
+  height: calc(120 * var(--u));
+  margin: calc(-60 * var(--u)) 0 0 calc(-60 * var(--u));
+  border: 2px solid #5fd8ff;
+  border-radius: 50%;
+  background: #5fd8ff18;
+}
+.swap > .stick:not(.active) {
+  left: calc(100% - var(--pad-r) - 90 * var(--u));
+}
+.knob {
+  position: absolute;
+  inset: 30%;
+  border-radius: 50%;
+  background: #5fd8ffaa;
+}
+.btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: calc(60 * var(--u));
+  height: calc(60 * var(--u));
+  border: 2px solid #5fd8ff;
+  border-radius: 50%;
+  background: #0a1830aa;
+  font-size: calc(20 * var(--u));
+}
+.btn small {
+  font-size: calc(9 * var(--u));
+}
+.btn.pressed {
+  background: #5fd8ff77;
+}
+.btn-fire {
+  --x: 0;
+  --y: 0;
+  width: calc(92 * var(--u));
+  height: calc(92 * var(--u));
+  border-color: #ff8a1a;
+  font-weight: bold;
+}
+.btn-up {
+  --x: 6;
+  --y: 176;
+}
+.btn-down {
+  --x: 90;
+  --y: 112;
+}
+.btn-rollRight {
+  --x: 106;
+  --y: 4;
+}
+.btn-rollLeft {
+  --x: 178;
+  --y: 4;
+}
+.btn {
+  right: calc(var(--pad-r) + var(--x) * var(--u));
+  bottom: calc(var(--pad-b) + var(--y) * var(--u));
+}
+.swap .btn {
+  right: auto;
+  left: calc(var(--pad-l) + var(--x) * var(--u));
+}
+/* Keep roll left on the left of the pair when mirrored. */
+.swap .btn-rollLeft {
+  --x: 106;
+}
+.swap .btn-rollRight {
+  --x: 178;
+}
