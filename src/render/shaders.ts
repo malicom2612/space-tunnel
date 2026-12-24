@@ -12,7 +12,7 @@ float fogAmount(vec3 p) {
   return 1.0 - exp(-d * d);
 }
 vec3 aces(vec3 c) {
-  c *= 0.62;
+  c *= 0.55;
   return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
 }
 vec3 present(vec3 c) {
@@ -270,4 +270,78 @@ varying vec2 vCorner;
 void main() {
   float a = (1.0 - abs(vCorner.x)) * (1.0 - vCorner.y * vCorner.y) * vAlpha;
   gl_FragColor = vec4((accent * 0.5 + 0.4) * a, 1.0);
+}`;
+
+/** Space seen through the windows. Depends on view direction only, so it looks infinitely far. */
+store['spaceVertexShader'] = `
+precision highp float;
+attribute vec3 position;
+uniform mat4 viewProjection;
+varying vec3 vPos;
+void main() {
+  vPos = position;
+  gl_Position = viewProjection * vec4(position, 1.0);
+}`;
+
+store['spaceFragmentShader'] = `
+${COMMON}
+varying vec3 vPos;
+float hash(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+float noise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x),
+        mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x),
+        mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float stars(vec3 d, float scale, float amount) {
+  vec3 p = d * scale;
+  vec3 cell = floor(p);
+  float h = hash(cell);
+  float r = length(fract(p) - 0.5);
+  return h > 1.0 - amount ? smoothstep(0.32, 0.0, r) * (0.4 + 2.0 * fract(h * 917.0)) : 0.0;
+}
+void main() {
+  vec3 d = normalize(vPos - eye);
+  float cloud = noise(d * 2.6 + 4.0) * 0.65 + noise(d * 6.0) * 0.35;
+  vec3 col = mix(vec3(0.004, 0.008, 0.02), vec3(0.06, 0.03, 0.13), smoothstep(0.4, 0.85, cloud));
+  col += vec3(0.0, 0.05, 0.07) * smoothstep(0.55, 0.9, noise(d * 3.4 - 9.0));
+  col += vec3(0.85, 0.92, 1.0) * (stars(d, 70.0, 0.02) + 0.5 * stars(d, 130.0, 0.03));
+
+  // A ringed gas giant on one side of the station.
+  vec3 c = normalize(vec3(0.35, -0.12, -1.0));
+  vec3 sun = normalize(vec3(-0.75, 0.45, 0.35));
+  const float size = 0.34;
+  float along = dot(d, c);
+  float off = sqrt(max(0.0, 1.0 - along * along));
+  if (along > 0.0) {
+    float air = smoothstep(size * 1.18, size, off);
+    vec3 n = vec3(0.0);
+    if (off < size) {
+      n = normalize((d * along - c) / size - c * sqrt(1.0 - (off / size) * (off / size)));
+      float band = noise(vec3(n.y * 9.0 + 0.6 * noise(n * 3.0), 1.5, 2.0));
+      vec3 ground = mix(vec3(0.5, 0.22, 0.1), vec3(0.85, 0.62, 0.38), band);
+      col = ground * (0.01 + max(dot(n, sun), 0.0) * 1.1);
+      col += vec3(0.25, 0.5, 1.0) * pow(off / size, 6.0) * max(dot(n, sun) + 0.2, 0.0) * 0.5;
+    } else {
+      col += vec3(0.2, 0.4, 0.9) * air * air * 0.25;
+    }
+    vec3 tilt = normalize(vec3(0.25, 1.0, 0.3));
+    float t = dot(c, tilt) / dot(d, tilt);
+    vec3 q = d * t - c;
+    float r = length(q) / size;
+    if (t > 0.0 && r > 1.35 && r < 2.3 && (off > size || t < along)) {
+      float lines = 0.35 + 0.65 * noise(vec3(r * 22.0, 0.0, 0.0));
+      col = mix(col, vec3(0.7, 0.6, 0.48) * 0.6, lines * 0.7 * smoothstep(1.35, 1.45, r) * smoothstep(2.3, 2.1, r));
+    }
+  }
+  // Glass: faint haze toward grazing angles comes from the fog.
+  gl_FragColor = vec4(present(mix(col, fogColor, fogAmount(vPos) * 0.6)), 1.0);
 }`;

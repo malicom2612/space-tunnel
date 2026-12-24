@@ -1,6 +1,16 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { LAYER, TILE } from '../render/surfaces';
-import { at, isStep, outline, outline2d, type Rgb, type Ring, type Zone } from './path';
+import {
+  at,
+  CHAMFER,
+  isStep,
+  outline,
+  outline2d,
+  ZONES,
+  type Rgb,
+  type Ring,
+  type Zone,
+} from './path';
 import type { Level, Solid } from './testLevel';
 
 /** Lit, textured triangles. */
@@ -101,11 +111,21 @@ export interface PointLight {
   color: Rgb;
 }
 
+export interface Fan {
+  center: Vector3;
+  axis: Vector3;
+  up: Vector3;
+  radius: number;
+}
+
 export interface LevelVisual {
   surface: SurfaceMesh;
   neon: GlowMesh;
   halo: GlowMesh;
   lights: PointLight[];
+  /** Openings that show the space outside. */
+  windows: GlowMesh;
+  fans: Fan[];
 }
 
 const CYAN: Rgb = [0.05, 0.75, 1];
@@ -138,6 +158,8 @@ export class LevelBuilder {
     neon: new GlowMesh(),
     halo: new GlowMesh(),
     lights: [],
+    windows: new GlowMesh(),
+    fans: [],
   };
 
   tunnel(rings: readonly Ring[]): void {
@@ -378,6 +400,149 @@ export class LevelBuilder {
     }
   }
 
+  /** A round pipe that follows the tunnel at a fixed place in its cross-section. */
+  pipe(
+    rings: readonly Ring[],
+    place: (r: Ring) => [x: number, y: number],
+    radius: number,
+    layer: number,
+  ): void {
+    const { surface } = this.out;
+    const n = 8;
+    let last: number[] | null = null;
+    for (const ring of rings) {
+      const [x, y] = place(ring);
+      const ids = Array.from({ length: n + 1 }, (_, i) => {
+        const a = (i / n) * Math.PI * 2;
+        const normal = ring.right.scale(Math.cos(a)).addInPlace(ring.up.scale(Math.sin(a)));
+        const p = at(ring, x, y).addInPlace(normal.scale(radius));
+        const v = (a * radius) / TILE;
+        return surface.vertex(p, normal, ring.forward, ring.s / TILE, v, layer, ring.zone, 0.9);
+      });
+      if (last) {
+        for (let i = 0; i < n; i++) surface.quad(last[i]!, ids[i]!, ids[i + 1]!, last[i + 1]!);
+      }
+      last = ids;
+    }
+  }
+
+  /** A glowing line along a side wall. */
+  conduit(rings: readonly Ring[], side: number, y: number, half: number, glow: number): void {
+    for (let k = 0; k + 1 < rings.length; k++) {
+      const a = rings[k]!;
+      const b = rings[k + 1]!;
+      const p = (r: Ring, dy: number) => at(r, side * (r.halfW - 0.05), y + dy);
+      this.out.neon.quad(
+        [p(a, -half), p(b, -half), p(b, half), p(a, half)],
+        scale(a.zone.accent, glow),
+        [a.s, b.s, b.s, a.s],
+      );
+    }
+  }
+
+  /** Framed window in a side wall, centred `z` ahead of `ring`. */
+  window(ring: Ring, side: number, z: number, y: number, halfU: number, halfV: number): void {
+    const { surface, windows, lights } = this.out;
+    const normal = ring.right.scale(-side);
+    const center = at(ring, side * (ring.halfW - 0.04), y, z);
+    const u = ring.forward.scale(halfU);
+    const v = ring.up.scale(halfV);
+    windows.quad(
+      [
+        center.subtract(u).subtract(v),
+        center.add(u).subtract(v),
+        center.add(u).add(v),
+        center.subtract(u).add(v),
+      ],
+      [1, 1, 1],
+      [0, 0, 0, 0],
+    );
+    const rim = 0.22;
+    const lift = normal.scale(0.12);
+    const bar = (offset: Vector3, hu: number, hv: number) => {
+      const c = center.add(offset);
+      surface.panel(c.add(lift), normal, ring.forward, hu, hv, LAYER.metal, ring.zone);
+      // Inner and outer edges, so the frame has thickness.
+      const across = hu > hv ? ring.up : ring.forward;
+      const along = hu > hv ? ring.forward : ring.up;
+      for (const s of [-1, 1]) {
+        const mid = c.add(across.scale(s * Math.min(hu, hv))).addInPlace(lift.scale(0.5));
+        surface.panel(mid, across.scale(s), along, Math.max(hu, hv), 0.06, LAYER.metal, ring.zone);
+      }
+    };
+    for (const s of [-1, 1]) {
+      bar(ring.up.scale(s * (halfV + rim / 2)), halfU + rim, rim);
+      bar(ring.forward.scale(s * (halfU + rim / 2)), rim, halfV);
+    }
+    const mullions = Math.max(0, Math.round(halfU / 2) - 1);
+    for (let i = 1; i <= mullions; i++) {
+      bar(ring.forward.scale(((i / (mullions + 1)) * 2 - 1) * halfU), 0.07, halfV);
+    }
+    const n = Math.max(1, Math.round(halfU / 1.5));
+    for (let i = 0; i < n; i++) {
+      const p = center.add(u.scale(((i + 0.5) / n) * 2 - 1)).addInPlace(normal.scale(0.5));
+      lights.push({ position: p, color: scale([0.45, 0.65, 1], (0.5 * halfU * halfV) / n) });
+    }
+  }
+
+  /** Landing pad markings on the floor. */
+  pad(ring: Ring, z: number, radius: number): void {
+    const { neon, lights } = this.out;
+    const y = -ring.halfH + 0.05;
+    const color = scale(ring.zone.accent, 1.1);
+    const point = (a: number, r: number) => at(ring, Math.cos(a) * r, y, z + Math.sin(a) * r);
+    const n = 32;
+    for (let i = 0; i < n; i++) {
+      // Four gaps, one per quarter.
+      if (i % 8 === 0) continue;
+      const a = (i / n) * Math.PI * 2;
+      const b = ((i + 1) / n) * Math.PI * 2;
+      const corners = [
+        point(a, radius),
+        point(b, radius),
+        point(b, radius - 0.16),
+        point(a, radius - 0.16),
+      ];
+      neon.quad(corners, color, [ring.s, ring.s, ring.s, ring.s]);
+      if (i % 4 === 2) {
+        const position = point(a, radius).add(ring.up.scale(0.4));
+        lights.push({ position, color: scale(ring.zone.accent, 0.7) });
+      }
+    }
+  }
+
+  /** Ventilator set into an end wall. The blades are drawn separately, because they turn. */
+  fan(ring: Ring, atStart: boolean): void {
+    const { neon, lights, fans } = this.out;
+    const axis = ring.forward.scale(atStart ? 1 : -1);
+    const radius = 2.3;
+    const face = ring.center.add(axis.scale(0.1));
+    fans.push({ center: ring.center.add(axis.scale(0.25)), axis, up: ring.up, radius });
+    const point = (a: number, r: number) =>
+      face.add(ring.right.scale(Math.cos(a) * r)).addInPlace(ring.up.scale(Math.sin(a) * r));
+    const n = 28;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const b = ((i + 1) / n) * Math.PI * 2;
+      const s = Array<number>(4).fill(ring.s);
+      // A black shaft behind the blades, with a thin light around it.
+      neon.quad(
+        [point(a, 0), point(b, 0), point(b, radius), point(a, radius)],
+        [0.004, 0.006, 0.009],
+        s,
+      );
+      neon.quad(
+        [point(a, radius), point(b, radius), point(b, radius + 0.1), point(a, radius + 0.1)],
+        scale(ring.zone.accent, 1.3),
+        s,
+      );
+      if (i % 4 === 0) {
+        const position = point(a, radius + 0.2).add(axis.scale(0.4));
+        lights.push({ position, color: scale(ring.zone.accent, 0.8) });
+      }
+    }
+  }
+
   chevron(ring: Ring): void {
     const p = (x: number, z: number) => at(ring, x, -ring.halfH + 0.06, z);
     const color = scale(ring.zone.accent, 0.7);
@@ -538,25 +703,77 @@ export function bake(
 export function buildLevelVisual(level: Level): LevelVisual {
   const { rings, solids } = level;
   const b = new LevelBuilder();
+  const first = rings[0]!;
+  const last = rings[rings.length - 1]!;
   b.tunnel(rings);
-  b.cap(rings[0]!, true);
-  b.cap(rings[rings.length - 1]!, false);
+  b.cap(first, true);
+  b.cap(last, false);
+  b.fan(first, true);
+  b.fan(last, false);
 
   const spacing = 8;
   let nextFrame = 4;
   let nextLamp = 8;
+  let previous = first;
+  const frames: Ring[] = [];
   for (const ring of rings) {
-    if (ring.s >= nextFrame) {
+    const reactor = ring.zone === ZONES.reactor;
+    if (ring.zone !== previous.zone && ring.halfW === previous.halfW) {
+      // Bulkhead: hazard-striped, deeper and brighter than a normal frame.
+      b.frame(ring, { width: 1.3, depth: 0.42, layer: LAYER.hazard, glow: 2.8 });
+      nextFrame = ring.s + spacing - 0.1;
+      nextLamp = ring.s + spacing / 2 - 0.1;
+    } else if (ring.s >= nextFrame) {
       b.frame(ring, { width: 0.5, depth: 0.32, layer: LAYER.metal, glow: 2.4 });
       b.chevron(ring);
+      frames.push(ring);
       nextFrame = ring.s + spacing - 0.1;
     } else if (ring.s >= nextLamp) {
-      b.lamps(ring);
+      // The reactor has heavy coils where other zones have lamps.
+      if (reactor) b.frame(ring, { width: 1.1, depth: 0.36, layer: LAYER.machine, glow: 1.1 });
+      else b.lamps(ring);
       nextLamp = ring.s + spacing - 0.1;
     }
+    previous = ring;
   }
-  const hangar = rings.find((r) => r.halfW > 10)!.zone;
-  for (const s of solids) b.solid(s, hangar);
+
+  const inZone = (zone: Zone) => {
+    const from = rings.findIndex((r) => r.zone === zone);
+    // One ring extra, so pipes run into the next bulkhead.
+    const count = rings.filter((r) => r.zone === zone).length;
+    return rings.slice(from, from + count + 1).filter((r) => r.halfW < 10);
+  };
+  for (const side of [-1, 1]) {
+    for (const zone of [ZONES.maintenance, ZONES.gate]) {
+      const run = inZone(zone);
+      b.pipe(run, (r) => [side * (r.halfW - 0.17), r.halfH - CHAMFER - 0.2], 0.15, LAYER.metal);
+      b.pipe(run, (r) => [side * (r.halfW - 0.13), r.halfH - CHAMFER - 0.52], 0.09, LAYER.hazard);
+    }
+    const coolant = inZone(ZONES.coolant);
+    b.pipe(coolant, (r) => [side * (r.halfW - 0.2), -r.halfH + CHAMFER + 0.25], 0.2, LAYER.metal);
+    b.conduit(coolant, side, -3.5 + CHAMFER + 0.62, 0.05, 1.6);
+    const reactor = inZone(ZONES.reactor);
+    for (const y of [-0.75, 0.75]) b.conduit(reactor, side, y, 0.035, 1.6);
+  }
+
+  // Windows between frames: small ones in the coolant corridor, large ones in the hangar.
+  const straight = (r: Ring) => Math.abs(r.forward.x) > 0.999;
+  for (let i = 0; i + 1 < frames.length; i++) {
+    const a = frames[i]!;
+    const c = frames[i + 1]!;
+    if (a.zone !== c.zone || a.halfW !== c.halfW || !straight(a) || !straight(c)) continue;
+    const gap = c.s - a.s;
+    const wide = a.halfW > 10;
+    if (!wide && a.zone !== ZONES.coolant) continue;
+    for (const side of [-1, 1]) {
+      if (wide) b.window(a, side, gap / 2, 0.5, gap / 2 - 1, 3.6);
+      else b.window(a, side, gap / 2, 0.35, gap / 2 - 1, 1.1);
+    }
+  }
+
+  const room = rings.find((r) => r.halfW > 10)!;
+  b.pad(room, 18, 4);
+  for (const s of solids) b.solid(s, room.zone);
   bake(b.out.surface, b.out.lights, solids);
   return b.out;
 }

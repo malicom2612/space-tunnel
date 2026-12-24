@@ -55,6 +55,19 @@ Every scheme writes this shape (`src/input/inputState.ts`); the simulation reads
 
 Flight feel constants are in `src/sim/tuning.ts`.
 
+## Graphics
+
+Everything is generated in code at start-up; there are no image or model files.
+
+- `src/render/surfaces.ts` paints the metal textures, `src/world/levelVisual.ts` builds the scenery and
+  bakes the lighting, `src/render/shaders.ts` holds the materials, `src/render/fx.ts` the short-lived effects.
+- Zone colours, fog and lamps: `ZONES` in `src/world/path.ts`.
+- Collision uses its own simple geometry (`src/world/testLevel.ts`), so scenery never changes how it flies.
+
+**Settings → Graphics quality**: `high` adds bloom and full resolution, `medium` (phones) and `low` skip
+post-processing. `auto` picks one and steps down when the frame rate stays under 50 FPS.
+**Camera motion** turns off banking, cockpit sway and the speed zoom.
+
 ## Check
 
 ```bash

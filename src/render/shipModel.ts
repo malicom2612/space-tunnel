@@ -138,12 +138,12 @@ export function buildCockpit(): HullMesh {
       v(s * 0.3, -0.6, 0.8),
       frame,
     );
-    const line = (x: number, y: number) => v(s * x, y, 0.995);
+    const line = (x: number, y: number) => v(s * x, y + 0.002, 0.985);
     h.quad(
-      line(0.04, -0.452),
+      line(0, -0.453),
       line(0.3, -0.443),
       line(0.3, -0.447),
-      line(0.04, -0.456),
+      line(0, -0.457),
       [0.1, 0.6, 0.8],
       1,
     );
@@ -156,5 +156,26 @@ export function buildCockpit(): HullMesh {
       1,
     );
   }
+  return h;
+}
+
+/** Fan blades around +z, radius 1. */
+export function buildFan(): HullMesh {
+  const h = new HullMesh();
+  const blades = 7;
+  const metal: Rgb = [0.3, 0.32, 0.36];
+  for (let i = 0; i < blades; i++) {
+    const a = (i / blades) * Math.PI * 2;
+    const p = (r: number, da: number, z: number) =>
+      v(Math.cos(a + da) * r, Math.sin(a + da) * r, z);
+    h.quad(
+      p(0.2, -0.3, -0.06),
+      p(0.2, 0.3, 0.06),
+      p(0.95, 0.42, 0.05),
+      p(0.95, -0.02, -0.05),
+      metal,
+    );
+  }
+  h.loft([circle(0, 0, -0.05, 0.24, 12), circle(0, 0, 0.08, 0.2, 12)], PANEL);
   return h;
 }

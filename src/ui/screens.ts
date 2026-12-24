@@ -1,12 +1,30 @@
 import type { InputMode } from '../input/options';
 
-const HELP: Record<InputMode, string> = {
-  desktop:
-    'WASD move · Space / C up / down · Q / E roll · mouse look · click fire · V view · P or Esc pause',
-  touch:
-    'Left side: move · right side: drag to look · buttons: up / down, roll, fire (drag on FIRE also aims)',
-  gamepad:
-    'Left stick move · right stick look · RT / LT up / down · LB / RB roll · A fire · Y view · Start pause',
+const HELP: Record<InputMode, [keys: string, action: string][]> = {
+  desktop: [
+    ['W A S D', 'Move'],
+    ['Mouse', 'Look'],
+    ['Space / C', 'Up / down'],
+    ['Q / E', 'Roll'],
+    ['Click', 'Fire'],
+    ['V', 'Change view'],
+    ['P / Esc', 'Pause'],
+  ],
+  touch: [
+    ['Left side', 'Move'],
+    ['Right side', 'Drag to look'],
+    ['Buttons', 'Up, down, roll'],
+    ['Fire', 'Drag it to aim too'],
+  ],
+  gamepad: [
+    ['Left stick', 'Move'],
+    ['Right stick', 'Look'],
+    ['RT / LT', 'Up / down'],
+    ['LB / RB', 'Roll'],
+    ['A', 'Fire'],
+    ['Y', 'Change view'],
+    ['Start', 'Pause'],
+  ],
 };
 
 export type Screen = 'start' | 'pause' | 'settings' | null;
@@ -29,7 +47,7 @@ function button(label: string, onClick: () => void): HTMLButtonElement {
 export class Screens {
   private readonly root = document.createElement('div');
   private readonly title = document.createElement('h1');
-  private readonly help = document.createElement('p');
+  private readonly help = document.createElement('dl');
   private readonly play: HTMLButtonElement;
   private readonly menu = document.createElement('div');
   private readonly options = document.createElement('div');
@@ -60,11 +78,22 @@ export class Screens {
     this.options.hidden = screen !== 'settings';
     this.title.textContent =
       screen === 'pause' ? 'Paused' : screen === 'settings' ? 'Settings' : 'Space Tunnel';
-    this.play.textContent = screen === 'pause' ? 'Resume' : 'Tap / click to start';
+    this.play.textContent = screen === 'pause' ? 'Resume' : 'Launch';
+    this.root.dataset.screen = screen ?? '';
     this.root.scrollTop = 0;
   }
 
   setMode(mode: InputMode): void {
-    this.help.textContent = HELP[mode];
+    this.help.replaceChildren(
+      ...HELP[mode].map(([keys, action]) => {
+        const row = document.createElement('div');
+        const dt = document.createElement('dt');
+        const dd = document.createElement('dd');
+        dt.textContent = keys;
+        dd.textContent = action;
+        row.append(dt, dd);
+        return row;
+      }),
+    );
   }
 }

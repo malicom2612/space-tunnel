@@ -11,14 +11,15 @@ import { raycast } from '../sim/collision';
 import { localAxis, type Ship } from '../sim/ship';
 import { TUNING } from '../sim/tuning';
 import { buildLevelVisual } from '../world/levelVisual';
+import type { Zone } from '../world/path';
 import type { Level } from '../world/testLevel';
 import { Dust } from './dust';
 import { Fx, type Flame } from './fx';
 import type { HullMesh } from './hull';
 import { Materials } from './materials';
-import { glowMesh, hullMesh, surfaceMesh } from './meshes';
+import { glowMesh, hullMesh, makeMesh, surfaceMesh } from './meshes';
 import { PROFILES, QualityGovernor, type Quality } from './quality';
-import { buildCockpit, buildShipHull, ENGINES } from './shipModel';
+import { buildCockpit, buildFan, buildShipHull, ENGINES } from './shipModel';
 import { buildSurfaces } from './surfaces';
 
 const BASE_FOV = 0.9;
@@ -43,6 +44,7 @@ export class View {
   private readonly hull: ShaderMaterial;
   private readonly shipMesh: Mesh;
   private readonly cockpit: Mesh;
+  private readonly fans: { mesh: Mesh; facing: Quaternion }[];
   private readonly fx: Fx;
   private readonly dust: Dust;
   private readonly sway = new Vector3();
@@ -58,6 +60,8 @@ export class View {
   private postWanted = false;
   private time = 0;
   thirdPerson = false;
+  /** The zone the ship is in. */
+  zone: Zone;
   /** Camera bank, sway and speed zoom. Off for players who get motion sick. */
   motion = true;
 
@@ -67,6 +71,7 @@ export class View {
   ) {
     // Antialiasing here serves the profiles without post-processing.
     this.engine = new Engine(canvas, true, { powerPreference: 'high-performance' });
+    this.zone = level.rings[0]!.zone;
     this.guess = matchMedia('(pointer: coarse)').matches ? 'medium' : 'high';
     this.governor = new QualityGovernor(this.guess);
     this.scene = new Scene(this.engine);
@@ -92,15 +97,25 @@ export class View {
       uniforms: ['accent', 'upDir'],
     });
 
+    const space = this.materials.create('space', { attributes: ['position'] });
+
     const visual = buildLevelVisual(level);
     for (const mesh of [
       surfaceMesh(this.scene, this.surface, visual.surface),
       glowMesh(this.scene, 'neon', this.neon, visual.neon),
       glowMesh(this.scene, 'halo', this.halo, visual.halo),
+      makeMesh(this.scene, 'windows', space, { position: [visual.windows.positions, 3] }),
     ]) {
       mesh.freezeWorldMatrix();
     }
 
+    this.fans = visual.fans.map((fan) => {
+      const mesh = this.moving('fan', buildFan());
+      mesh.position.copyFrom(fan.center);
+      mesh.scaling.set(fan.radius, fan.radius, 1);
+      mesh.setEnabled(true);
+      return { mesh, facing: Quaternion.FromLookDirectionLH(fan.axis, fan.up) };
+    });
     this.shipMesh = this.moving('ship', buildShipHull());
     this.cockpit = this.moving('cockpit', buildCockpit());
     // Drawn over the level, so walls never poke through the canopy.
@@ -163,6 +178,9 @@ export class View {
       this.placeCockpit(turn, strafe, speed, follow);
     }
 
+    const spin = Quaternion.RotationAxis(Vector3.Forward(), this.time * 2.2);
+    for (const f of this.fans) f.facing.multiplyToRef(spin, f.mesh.rotationQuaternion!);
+
     if (bolts.fired !== this.lastFired) {
       this.lastFired = bolts.fired;
       this.fx.muzzle(pose.position.add(forward.scale(1.2)).addInPlace(up.scale(-0.3)));
@@ -224,17 +242,16 @@ export class View {
   /** Blend fog and accent toward the zone the ship is in. */
   private updateZone(position: Vector3, dt: number): void {
     let best = Infinity;
-    let zone = this.level.rings[0]!.zone;
     for (const ring of this.level.rings) {
       const d = Vector3.DistanceSquared(ring.center, position);
       if (d < best) {
         best = d;
-        zone = ring.zone;
+        this.zone = ring.zone;
       }
     }
     const k = this.accent.r + this.accent.g === 0 ? 1 : 1 - Math.exp(-dt * 1.5);
-    Color3.LerpToRef(this.fog, new Color3(...zone.fog), k, this.fog);
-    Color3.LerpToRef(this.accent, new Color3(...zone.accent), k, this.accent);
+    Color3.LerpToRef(this.fog, new Color3(...this.zone.fog), k, this.fog);
+    Color3.LerpToRef(this.accent, new Color3(...this.zone.accent), k, this.accent);
   }
 
   get quality(): Quality {

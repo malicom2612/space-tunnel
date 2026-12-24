@@ -4,6 +4,7 @@ export type Rgb = readonly [number, number, number];
 
 /** Look of one stretch of the level. Colours are linear light. */
 export interface Zone {
+  /** Shown on the HUD when entering. */
   name: string;
   /** The one lead colour: neon, light and HUD map. */
   accent: Rgb;
@@ -21,11 +22,11 @@ const zone = (name: string, accent: Rgb, fog: Rgb, lamp: Rgb): Zone => ({
 });
 
 export const ZONES = {
-  maintenance: zone('maintenance', [0.05, 0.75, 1], [0.004, 0.02, 0.032], [0.75, 0.9, 1]),
-  coolant: zone('coolant', [1, 0.08, 0.6], [0.028, 0.005, 0.028], [0.85, 0.75, 1]),
-  reactor: zone('reactor', [1, 0.55, 0.05], [0.036, 0.016, 0.004], [1, 0.8, 0.55]),
-  hangar: zone('hangar', [0.12, 1, 0.4], [0.006, 0.024, 0.018], [0.85, 0.95, 1]),
-  gate: zone('gate', [0.05, 0.75, 1], [0.004, 0.02, 0.032], [0.75, 0.9, 1]),
+  maintenance: zone('Maintenance corridor', [0.05, 0.75, 1], [0.004, 0.02, 0.032], [0.75, 0.9, 1]),
+  coolant: zone('Coolant ring', [1, 0.08, 0.6], [0.028, 0.005, 0.028], [0.85, 0.75, 1]),
+  reactor: zone('Reactor shaft', [1, 0.55, 0.05], [0.036, 0.016, 0.004], [1, 0.8, 0.55]),
+  hangar: zone('Hangar', [0.12, 1, 0.4], [0.006, 0.024, 0.018], [0.85, 0.95, 1]),
+  gate: zone('Exit gate', [0.05, 0.75, 1], [0.004, 0.02, 0.032], [0.75, 0.9, 1]),
 } as const;
 
 /** Cross-section of the tunnel at one point of its path. */

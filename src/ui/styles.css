@@ -23,14 +23,18 @@ body {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  color: #cfefff;
+  font-family: Oxanium, system-ui, sans-serif;
+  color: #dbeaf2;
+  --accent: #5fd8ff;
+  --line: #ffffff2e;
+  --glass: #070d16b8;
 }
 .stats {
   position: absolute;
   top: calc(8px + env(safe-area-inset-top));
   left: calc(8px + env(safe-area-inset-left));
   margin: 0;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
   padding: 4px 8px;
   font-size: 12px;
   background: #0008;
@@ -42,19 +46,8 @@ body {
   right: calc(8px + env(safe-area-inset-right));
   width: 132px;
   height: 148px;
-  background: #0007;
-  border: 1px solid #4aa8c844;
-  border-radius: 8px;
-}
-.crosshair {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 14px;
-  height: 14px;
-  margin: -8px 0 0 -8px;
-  border: 1px solid #cfefffaa;
-  border-radius: 50%;
+  background: var(--glass);
+  border-radius: 10px;
 }
 
 /* Touch controls */
@@ -96,9 +89,9 @@ body {
   width: calc(120 * var(--u));
   height: calc(120 * var(--u));
   margin: calc(-60 * var(--u)) 0 0 calc(-60 * var(--u));
-  border: 2px solid #5fd8ff;
+  border: 1.5px solid #ffffff59;
   border-radius: 50%;
-  background: #5fd8ff18;
+  background: #0a1420a0;
 }
 .swap > .stick:not(.active) {
   left: calc(100% - var(--pad-r) - 90 * var(--u));
@@ -107,7 +100,7 @@ body {
   position: absolute;
   inset: 30%;
   border-radius: 50%;
-  background: #5fd8ffaa;
+  background: #dbeaf2cc;
 }
 .btn {
   display: flex;
@@ -116,23 +109,25 @@ body {
   justify-content: center;
   width: calc(60 * var(--u));
   height: calc(60 * var(--u));
-  border: 2px solid #5fd8ff;
+  border: 1.5px solid #ffffff59;
   border-radius: 50%;
-  background: #0a1830aa;
+  background: #0a1420a0;
   font-size: calc(20 * var(--u));
 }
 .btn small {
-  font-size: calc(9 * var(--u));
+  font-size: calc(10 * var(--u));
+  font-weight: 600;
 }
 .btn.pressed {
-  background: #5fd8ff77;
+  background: #dbeaf266;
 }
 .btn-fire {
   --x: 0;
   --y: 0;
   width: calc(92 * var(--u));
   height: calc(92 * var(--u));
-  border-color: #ff8a1a;
+  border-color: #ff8a3d;
+  color: #ffb27d;
   font-weight: bold;
 }
 .btn-up {
@@ -168,12 +163,20 @@ body {
 }
 
 /* Settings */
+.settings select {
+  min-height: 32px;
+  font: inherit;
+  color: inherit;
+  background: #101a26;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
 .settings {
   display: grid;
   gap: 8px;
-  width: min(380px, 100%);
+  width: min(420px, 100%);
   text-align: left;
-  font-size: 14px;
+  font-size: 15px;
 }
 .settings label {
   display: grid;
@@ -192,14 +195,23 @@ body {
   accent-color: #5fd8ff;
 }
 button {
-  min-height: 40px;
-  padding: 6px 18px;
+  min-height: 44px;
+  padding: 8px 22px;
   font: inherit;
-  color: #cfefff;
-  background: #10284a;
-  border: 1px solid #5fd8ff;
-  border-radius: 8px;
+  font-weight: 600;
+  color: inherit;
+  background: #ffffff14;
+  border: 1px solid var(--line);
+  border-radius: 10px;
   cursor: pointer;
+}
+button:hover {
+  background: #ffffff24;
+}
+button:focus-visible,
+.settings :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .screen {
   z-index: 2;
@@ -214,9 +226,12 @@ button {
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
     max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   text-align: center;
-  background: #05060dd0;
+  background: radial-gradient(#04070ce0 30%, #04070c99);
   pointer-events: auto;
   touch-action: pan-y;
+}
+.screen[data-screen='settings'] {
+  background: #04070ceb;
 }
 .column {
   display: flex;
@@ -224,17 +239,49 @@ button {
   align-items: center;
   gap: 12px;
   width: 100%;
-  max-width: 440px;
+  max-width: 560px;
 }
 h1 {
-  margin: 0 0 12px;
-  font-size: 28px;
-  color: #5fd8ff;
+  margin: 0 0 20px;
+  font-size: 30px;
+  font-weight: 700;
+}
+[data-screen='start'] h1 {
+  font-size: clamp(36px, 9vmin, 76px);
+  line-height: 1;
+  letter-spacing: -0.02em;
 }
 button.primary {
-  min-height: 52px;
-  font-size: 18px;
-  background: #13508a;
+  min-width: 220px;
+  min-height: 54px;
+  font-size: 20px;
+  color: #04121a;
+  background: #6fdcff;
+  border-color: transparent;
+}
+button.primary:hover {
+  background: #a5e9ff;
+}
+dl {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 22px;
+  margin: 0 0 12px;
+  max-width: 560px;
+}
+dl div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+dt {
+  font-weight: 600;
+  color: #fff;
+}
+dd {
+  margin: 0;
+  color: #a9bdc9;
 }
 .notice {
   z-index: 3;
@@ -258,7 +305,109 @@ button.primary {
   display: flex;
   gap: 8px;
   pointer-events: auto;
-  opacity: 0.75;
+}
+.topbar button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  background: var(--glass);
+  border-color: transparent;
+}
+.topbar svg,
+.btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Flight HUD */
+.sight {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 132px;
+  height: 132px;
+  margin: -66px 0 0 -66px;
+}
+.sight svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  overflow: visible;
+}
+.sight circle {
+  fill: #fff;
+  stroke: none;
+}
+.sight .arc {
+  stroke-width: 3;
+  opacity: 0.18;
+}
+.sight .arc.value {
+  stroke: var(--accent);
+  stroke-dasharray: 100;
+  opacity: 0.95;
+}
+.ticks {
+  transform: scale(calc(1 + var(--spread, 0)));
+}
+.hit {
+  stroke: #ff9a4d;
+  stroke-width: 2;
+  opacity: var(--hit, 0);
+}
+.speed {
+  position: absolute;
+  right: calc(100% + 2px);
+  top: 50%;
+  translate: 0 -50%;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 4px #000;
+}
+.zone-title {
+  position: absolute;
+  top: calc(68px + env(safe-area-inset-top));
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: clamp(18px, 4.5vmin, 30px);
+  font-weight: 600;
+  color: var(--accent);
+  text-shadow: 0 1px 10px #000;
+  opacity: 0;
+}
+.zone-title.show {
+  animation: zone 3s ease-out;
+}
+@keyframes zone {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  12%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes zone {
+    0%,
+    80% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
 }
 
 /* The display rules above would otherwise override the hidden attribute. */
@@ -271,8 +420,11 @@ button.primary {
     transform-origin: top right;
   }
   h1 {
-    margin-bottom: 4px;
-    font-size: 22px;
+    margin-bottom: 8px;
+    font-size: 24px;
+  }
+  .sight {
+    scale: 0.85;
   }
 }
 /* Keep clear of the UP button on phones. */
@@ -280,4 +432,15 @@ button.primary {
   .minimap {
     right: calc(84px + env(safe-area-inset-right));
   }
+}
+#loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font:
+    600 20px system-ui,
+    sans-serif;
+  color: #dbeaf2;
 }

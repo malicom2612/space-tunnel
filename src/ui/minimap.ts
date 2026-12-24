@@ -1,4 +1,5 @@
 import { localAxis, type Ship } from '../sim/ship';
+import { cssColor } from './flightHud';
 import type { Ring } from '../world/path';
 
 const W = 132;
@@ -45,15 +46,21 @@ export class Minimap {
       [sideY, 'y', y],
     ];
     for (const [map, axis, value] of views) {
-      ctx.strokeStyle = '#4aa8c8';
+      ctx.lineCap = 'round';
+      for (let i = 0; i + 1 < this.rings.length; i++) {
+        const a = this.rings[i]!;
+        const b = this.rings[i + 1]!;
+        const room = a.halfW > 10 && b.halfW > 10;
+        ctx.strokeStyle = cssColor(b.zone.accent);
+        ctx.globalAlpha = room ? 0.45 : 0.9;
+        ctx.lineWidth = room ? 11 : 3;
+        ctx.beginPath();
+        ctx.moveTo(px(a.center.x), map(a.center[axis]));
+        ctx.lineTo(px(b.center.x), map(b.center[axis]));
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
       ctx.lineWidth = 2;
-      ctx.beginPath();
-      this.rings.forEach((r, i) => {
-        const point = [px(r.center.x), map(r.center[axis])] as const;
-        if (i === 0) ctx.moveTo(...point);
-        else ctx.lineTo(...point);
-      });
-      ctx.stroke();
       ctx.strokeStyle = ctx.fillStyle = '#fff';
       ctx.beginPath();
       ctx.arc(px(x), map(value), 3, 0, Math.PI * 2);
@@ -80,7 +87,7 @@ export class Minimap {
     ctx.lineTo(cx + right.y * 13, cy - up.y * 13);
     ctx.stroke();
     ctx.fillStyle = '#cfefff';
-    ctx.font = '10px monospace';
+    ctx.font = '600 10px Oxanium, sans-serif';
     ctx.fillText('UP', cx - 32, cy + 4);
   }
 }

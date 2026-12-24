@@ -1,3 +1,6 @@
+import '@fontsource/oxanium/latin-400.css';
+import '@fontsource/oxanium/latin-600.css';
+import '@fontsource/oxanium/latin-700.css';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { FixedStepper } from './core/loop';
 import { loadSettings, saveSettings } from './core/settings';
@@ -5,8 +8,10 @@ import { InputManager } from './input/manager';
 import { View } from './render/view';
 import { Bolts } from './sim/bolts';
 import { createShip, stepShip } from './sim/ship';
+import { TUNING } from './sim/tuning';
 import { Audio } from './ui/audio';
 import { lockDownGestures, tryImmersive } from './ui/browser';
+import { FlightHud } from './ui/flightHud';
 import { StatsHud } from './ui/hud';
 import { Minimap } from './ui/minimap';
 import { Screens } from './ui/screens';
@@ -25,11 +30,9 @@ const ship = createShip(level.start);
 const bolts = new Bolts();
 const audio = new Audio();
 
-const hud = document.createElement('div');
-hud.innerHTML = `<div class="crosshair"></div>
-<div class="topbar"><button type="button">Menu</button><button type="button">View</button></div>`;
-ui.appendChild(hud);
 const stats = new StatsHud(ui);
+const flightHud = new FlightHud(ui, { pause: () => pause(), toggleView: () => toggleView() });
+const hud = flightHud.root;
 const minimap = new Minimap(hud, level.rings);
 
 /** Portrait phones only get the rotate hint. */
@@ -105,16 +108,16 @@ const stepper = new FixedStepper((dt) => {
   const fired = bolts.fired;
   stepShip(ship, input.state, settings, level.triangles, dt);
   bolts.step(ship, input.state.fire, level.triangles, dt);
-  if (bolts.fired !== fired) audio.shot();
+  if (bolts.fired !== fired) {
+    audio.shot();
+    flightHud.shot();
+  }
 });
 
 applySettings();
 screens.show('start');
 hud.hidden = true;
 
-const [menuButton, viewButton] = hud.querySelectorAll('button');
-menuButton!.addEventListener('click', pause);
-viewButton!.addEventListener('click', toggleView);
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Backquote') stats.toggle();
 });
@@ -154,6 +157,7 @@ new ResizeObserver(() => view.resize()).observe(canvas);
 window.addEventListener('resize', () => view.resize());
 updateNotices();
 
+document.getElementById('loading')?.remove();
 let last = performance.now();
 view.engine.runRenderLoop(() => {
   const now = performance.now();
@@ -164,6 +168,8 @@ view.engine.runRenderLoop(() => {
     Vector3.LerpToRef(previous.position, ship.position, alpha, pose.position);
     Quaternion.SlerpToRef(previous.orientation, ship.orientation, alpha, pose.orientation);
     minimap.draw(ship);
+    if (bolts.impacts.length > 0) flightHud.impact();
+    flightHud.update(dt, ship.velocity.length() / TUNING.maxSpeed, view.zone);
   }
   last = now;
   view.render(pose, ship, bolts, playing ? dt : 0);

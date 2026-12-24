@@ -1,3 +1,4 @@
+import { ICONS } from '../ui/icons';
 import type { InputState } from './inputState';
 
 const RADIANS_PER_PIXEL = 0.0055;
@@ -14,11 +15,11 @@ export interface TouchLayout {
 type ButtonName = 'up' | 'down' | 'rollLeft' | 'rollRight' | 'fire';
 
 const LABELS: Record<ButtonName, string> = {
-  up: '▲<small>UP</small>',
-  down: '▼<small>DOWN</small>',
-  rollLeft: '↺<small>ROLL</small>',
-  rollRight: '↻<small>ROLL</small>',
-  fire: 'FIRE',
+  up: `${ICONS.up}<small>UP</small>`,
+  down: `${ICONS.down}<small>DOWN</small>`,
+  rollLeft: `${ICONS.rollLeft}<small>ROLL</small>`,
+  rollRight: `${ICONS.rollRight}<small>ROLL</small>`,
+  fire: `${ICONS.fire}<small>FIRE</small>`,
 };
 
 /**
