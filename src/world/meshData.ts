@@ -23,15 +23,15 @@ export function addTriangle(
   a: Vector3,
   b: Vector3,
   c: Vector3,
-  color: Rgb,
+  color: Rgb | readonly [Rgb, Rgb, Rgb],
   solid = true,
 ): void {
   const tri = makeTriangle(a, b, c);
   if (!tri) return;
-  for (const v of [a, b, c]) {
+  [a, b, c].forEach((v, i) => {
     mesh.positions.push(v.x, v.y, v.z);
-    mesh.colors.push(...color);
-  }
+    mesh.colors.push(...(typeof color[0] === 'number' ? (color as Rgb) : (color[i] as Rgb)));
+  });
   if (solid) mesh.triangles.push(tri);
 }
 

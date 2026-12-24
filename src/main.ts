@@ -6,22 +6,18 @@ import { Bolts } from './sim/bolts';
 import { createShip, stepShip } from './sim/ship';
 import { StatsHud } from './ui/hud';
 import './ui/styles.css';
-import { addQuad, emptyMesh } from './world/meshData';
+import { Minimap } from './ui/minimap';
+import { buildTestLevel } from './world/testLevel';
 
-// Placeholder box room and keys until the test level and input schemes land.
-const room = emptyMesh();
-const p = (x: number, y: number, z: number) => new Vector3(x * 10, y * 6, z * 20);
-addQuad(room, p(-1, -1, -1), p(-1, -1, 1), p(1, -1, 1), p(1, -1, -1), [0.1, 0.3, 0.35]);
-addQuad(room, p(-1, 1, -1), p(1, 1, -1), p(1, 1, 1), p(-1, 1, 1), [0.35, 0.2, 0.1]);
-addQuad(room, p(-1, -1, -1), p(-1, 1, -1), p(-1, 1, 1), p(-1, -1, 1), [0.15, 0.15, 0.25]);
-addQuad(room, p(1, -1, -1), p(1, -1, 1), p(1, 1, 1), p(1, 1, -1), [0.2, 0.2, 0.3]);
-addQuad(room, p(-1, -1, 1), p(-1, 1, 1), p(1, 1, 1), p(1, -1, 1), [0.3, 0.1, 0.3]);
-addQuad(room, p(-1, -1, -1), p(1, -1, -1), p(1, 1, -1), p(-1, 1, -1), [0.1, 0.2, 0.15]);
-
+// Temporary keys until the input schemes land.
+const level = buildTestLevel();
+const ui = document.getElementById('ui')!;
 const view = new View(document.getElementById('game') as HTMLCanvasElement);
-view.setLevel(room);
-const stats = new StatsHud(document.getElementById('ui')!);
-const ship = createShip();
+view.setLevel(level.mesh);
+const stats = new StatsHud(ui);
+const minimap = new Minimap(ui, level.rings);
+ui.insertAdjacentHTML('beforeend', '<div class="crosshair"></div>');
+const ship = createShip(level.start);
 const bolts = new Bolts();
 const input = createInputState();
 const keys = new Set<string>();
@@ -47,8 +43,8 @@ const stepper = new FixedStepper((dt) => {
   input.pitch = axis('ArrowUp', 'ArrowDown');
   input.roll = axis('KeyE', 'KeyQ');
   input.fire = keys.has('KeyF');
-  stepShip(ship, input, { autoLevel: true, autoLevelStrength: 1.5 }, room.triangles, dt);
-  bolts.step(ship, input.fire, room.triangles, dt);
+  stepShip(ship, input, { autoLevel: true, autoLevelStrength: 1.5 }, level.mesh.triangles, dt);
+  bolts.step(ship, input.fire, level.mesh.triangles, dt);
 });
 
 let last = performance.now();
@@ -59,5 +55,6 @@ view.engine.runRenderLoop(() => {
   Vector3.LerpToRef(previous.position, ship.position, alpha, pose.position);
   Quaternion.SlerpToRef(previous.orientation, ship.orientation, alpha, pose.orientation);
   view.render(pose, bolts.active);
+  minimap.draw(ship);
   stats.frame(() => `draw calls ${view.drawCalls}`);
 });

@@ -6,13 +6,18 @@ export interface Triangle {
   b: Vector3;
   c: Vector3;
   n: Vector3;
+  /** Bounds, for cheap rejection. */
+  min: Vector3;
+  max: Vector3;
 }
 
 export function makeTriangle(a: Vector3, b: Vector3, c: Vector3): Triangle | null {
   const n = Vector3.Cross(b.subtract(a), c.subtract(a));
   const len = n.length();
   if (len < 1e-8) return null;
-  return { a, b, c, n: n.scaleInPlace(1 / len) };
+  const min = Vector3.Minimize(a, Vector3.Minimize(b, c));
+  const max = Vector3.Maximize(a, Vector3.Maximize(b, c));
+  return { a, b, c, n: n.scaleInPlace(1 / len), min, max };
 }
 
 /** Closest point on a triangle (Ericson, Real-Time Collision Detection 5.1.5). */
@@ -44,6 +49,20 @@ export function closestPoint(p: Vector3, t: Triangle): Vector3 {
   return a.add(ab.scale(vb * denom)).addInPlace(ac.scale(vc * denom));
 }
 
+function overlaps(
+  t: Triangle,
+  x: number,
+  y: number,
+  z: number,
+  x2: number,
+  y2: number,
+  z2: number,
+) {
+  return (
+    t.min.x <= x2 && t.max.x >= x && t.min.y <= y2 && t.max.y >= y && t.min.z <= z2 && t.max.z >= z
+  );
+}
+
 /** Distance along the ray to the first front face, or null. `dir` must be unit length. */
 export function raycast(
   triangles: readonly Triangle[],
@@ -52,7 +71,11 @@ export function raycast(
   maxDist: number,
 ): number | null {
   let best: number | null = null;
+  const end = origin.add(dir.scale(maxDist));
+  const lo = Vector3.Minimize(origin, end);
+  const hi = Vector3.Maximize(origin, end);
   for (const t of triangles) {
+    if (!overlaps(t, lo.x, lo.y, lo.z, hi.x, hi.y, hi.z)) continue;
     if (Vector3.Dot(dir, t.n) >= 0) continue;
     // Möller–Trumbore.
     const e1 = t.b.subtract(t.a);
@@ -76,6 +99,9 @@ function resolve(triangles: readonly Triangle[], pos: Vector3, vel: Vector3, rad
   for (let iteration = 0; iteration < 4; iteration++) {
     let touched = false;
     for (const t of triangles) {
+      const { x, y, z } = pos;
+      const r = radius;
+      if (!overlaps(t, x - r, y - r, z - r, x + r, y + r, z + r)) continue;
       const d = (pos.x - t.a.x) * t.n.x + (pos.y - t.a.y) * t.n.y + (pos.z - t.a.z) * t.n.z;
       // Substeps keep the centre from sinking more than radius/4, so anything
       // further behind the plane belongs to the other side of a thin wall.
