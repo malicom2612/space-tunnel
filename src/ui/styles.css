@@ -202,11 +202,13 @@ button {
   cursor: pointer;
 }
 .screen {
+  z-index: 2;
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: safe center;
   overflow: auto;
   overscroll-behavior: contain;
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
@@ -215,12 +217,6 @@ button {
   background: #05060dd0;
   pointer-events: auto;
   touch-action: pan-y;
-}
-.screen > :first-child {
-  margin-top: auto;
-}
-.screen > :last-child {
-  margin-bottom: auto;
 }
 .column {
   display: flex;
@@ -241,6 +237,7 @@ button.primary {
   background: #13508a;
 }
 .notice {
+  z-index: 3;
   position: absolute;
   inset: 0;
   display: flex;
@@ -253,6 +250,7 @@ button.primary {
   pointer-events: auto;
 }
 .topbar {
+  z-index: 1;
   position: absolute;
   top: calc(8px + env(safe-area-inset-top));
   left: 50%;
@@ -275,5 +273,11 @@ button.primary {
   h1 {
     margin-bottom: 4px;
     font-size: 22px;
+  }
+}
+/* Keep clear of the UP button on phones. */
+@media (pointer: coarse) {
+  .minimap {
+    right: calc(84px + env(safe-area-inset-right));
   }
 }

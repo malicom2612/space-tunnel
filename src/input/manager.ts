@@ -46,7 +46,8 @@ export class InputManager {
       this.detect('desktop');
       if (e.repeat) return;
       if (e.code === 'KeyV' && this.enabled) actions.toggleView();
-      if (e.code === 'KeyP' || e.code === 'Escape') actions.pause();
+      // P toggles. Esc only pauses: it may also arrive just after releasing the mouse.
+      if (e.code === 'KeyP' || (e.code === 'Escape' && this.enabled)) actions.pause();
     });
     this.apply(settings);
   }
@@ -90,7 +91,8 @@ export class InputManager {
     const pad = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected) ?? null;
     if (!pad) return null;
     const now = pad.buttons.map((b) => b.pressed);
-    const hit = (i: number) => now[i] === true && this.padButtons[i] !== true;
+    const before = this.padButtons;
+    const hit = (i: number) => now[i] === true && before[i] !== true;
     if (now.some(Boolean) || pad.axes.some((a) => Math.abs(a) > 0.5)) this.detect('gamepad');
     this.padButtons = now;
     if (hit(9)) this.actions.pause();
