@@ -11,6 +11,40 @@ npm run dev
 
 `dev` listens on the network (`--host`). Open the printed `Network:` URL on a phone on the same Wi-Fi.
 
+Add `?debug` to the URL (or press the backquote key, or enable **Show FPS** in settings) for FPS and draw calls.
+
+## Controls
+
+| Action    | Desktop            | Touch                  | Gamepad (standard layout) |
+| --------- | ------------------ | ---------------------- | ------------------------- |
+| Move      | W A S D            | left joystick          | left stick                |
+| Up / down | Space / C          | UP / DOWN buttons      | RT / LT                   |
+| Look      | mouse (arrow keys) | drag on the right side | right stick               |
+| Roll      | Q / E              | ROLL buttons           | LB / RB                   |
+| Fire      | left click         | FIRE (drag also aims)  | A                         |
+| View      | V                  | View button            | Y                         |
+| Pause     | P / Esc            | Menu button            | Start                     |
+
+## InputState
+
+Every scheme writes this shape (`src/input/inputState.ts`); the simulation reads nothing else.
+
+```ts
+{
+  (moveX,
+    moveY,
+    moveZ, // -1..1: strafe right, up, forward
+    yaw,
+    pitch,
+    roll, // -1..1 turn rates: right, nose up, roll right
+    lookYaw,
+    lookPitch, // radians from mouse / touch drag since last step
+    fire);
+} // boolean
+```
+
+Flight feel constants are in `src/sim/tuning.ts`.
+
 ## Check
 
 ```bash

@@ -7,6 +7,8 @@ import { TouchInput, type TouchLayout } from './touch';
 export interface InputActions {
   pause(): void;
   toggleView(): void;
+  /** Gamepad A button, for menus. */
+  confirm(): void;
   modeChanged(mode: InputMode): void;
 }
 
@@ -43,7 +45,7 @@ export class InputManager {
     window.addEventListener('keydown', (e) => {
       this.detect('desktop');
       if (e.repeat) return;
-      if (e.code === 'KeyV') actions.toggleView();
+      if (e.code === 'KeyV' && this.enabled) actions.toggleView();
       if (e.code === 'KeyP' || e.code === 'Escape') actions.pause();
     });
     this.apply(settings);
@@ -93,6 +95,7 @@ export class InputManager {
     this.padButtons = now;
     if (hit(9)) this.actions.pause();
     if (hit(3)) this.actions.toggleView();
+    if (hit(0) && !this.enabled) this.actions.confirm();
     return pad;
   }
 
