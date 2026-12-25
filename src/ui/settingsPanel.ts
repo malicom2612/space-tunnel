@@ -27,6 +27,8 @@ const FIELDS: Field[] = [
   { path: 'touch.size', label: 'Touch control size', type: 'range', ...LIMITS.size },
   { path: 'touch.opacity', label: 'Touch control opacity', type: 'range', ...LIMITS.opacity },
   { path: 'touch.swap', label: 'Joystick on the right', type: 'toggle' },
+  { path: 'effectsVolume', label: 'Sound volume', type: 'range', ...LIMITS.volume },
+  { path: 'musicVolume', label: 'Music volume', type: 'range', ...LIMITS.volume },
   {
     path: 'quality',
     label: 'Graphics quality',

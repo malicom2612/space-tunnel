@@ -39,5 +39,6 @@ describe('settings', () => {
     const s = sanitizeSettings({ sensitivity: 99, invertY: 'yes', scheme: 'x', touch: 5 });
     expect(s).toMatchObject({ sensitivity: 3, invertY: false, scheme: 'auto' });
     expect(s.touch).toEqual(DEFAULT_SETTINGS.touch);
+    expect(sanitizeSettings({ musicVolume: -3 }).musicVolume).toBe(0);
   });
 });

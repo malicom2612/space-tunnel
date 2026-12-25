@@ -23,6 +23,8 @@ describe('gamepad mapping', () => {
     expect(s).toMatchObject({ moveZ: 1, yaw: 1, moveY: 1, roll: -1, fire: true, pitch: 0 });
     mapGamepad(pad([0, 0, 0, -1], [6, 5]), s);
     expect(s).toMatchObject({ moveZ: 0, pitch: 1, moveY: -1, roll: 1, fire: false });
+    mapGamepad(pad([0, 0, 0, 0], [1]), s);
+    expect(s).toMatchObject({ fire: false, fire2: true });
   });
 });
 

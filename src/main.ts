@@ -2,13 +2,14 @@ import '@fontsource/oxanium/latin-400.css';
 import '@fontsource/oxanium/latin-600.css';
 import '@fontsource/oxanium/latin-700.css';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { AudioEngine } from './audio/engine';
 import { FixedStepper } from './core/loop';
 import { loadSettings, saveSettings } from './core/settings';
 import { InputManager } from './input/manager';
 import { View } from './render/view';
 import type { GameEvent } from './sim/events';
 import { Game } from './sim/game';
-import { Audio } from './ui/audio';
+import { localAxis } from './sim/ship';
 import { lockDownGestures, tryImmersive } from './ui/browser';
 import { FlightHud } from './ui/flightHud';
 import { StatsHud } from './ui/hud';
@@ -26,7 +27,7 @@ let settings = loadSettings();
 const level = buildStation();
 const view = new View(canvas, level);
 let game = new Game(level);
-const audio = new Audio();
+const audio = new AudioEngine();
 
 const stats = new StatsHud(ui);
 const flightHud = new FlightHud(ui, {
@@ -62,6 +63,7 @@ const applySettings = () => {
   input.apply(settings);
   view.setQuality(settings.quality);
   view.motion = settings.cameraMotion;
+  audio.setVolumes(settings.effectsVolume, settings.musicVolume);
   stats.visible = settings.showStats || debug;
 };
 const panel = createSettingsPanel(settings, (next) => {
@@ -86,6 +88,7 @@ function setPlaying(value: boolean): void {
   playing = value;
   hud.hidden = !value;
   input.setEnabled(value);
+  audio.setPaused(!value);
   stepper.reset();
 }
 
@@ -137,7 +140,7 @@ function finish(): void {
 function handle(e: GameEvent): void {
   view.handle(e);
   flightHud.handle(e, game);
-  if (e.type === 'fire') audio.shot();
+  audio.handle(e);
   if (e.type === 'respawn') snapPose();
 }
 
@@ -219,6 +222,16 @@ view.engine.runRenderLoop(() => {
   view.render(pose, game, alpha, playing ? dt : 0);
   if (playing) {
     flightHud.update(dt, game, view.zone, (p) => view.project(p));
+    const { orientation } = pose;
+    audio.update(
+      dt,
+      {
+        position: pose.position,
+        forward: localAxis(orientation, 0, 0, 1),
+        up: localAxis(orientation, 0, 1, 0),
+      },
+      { danger: game.danger, boss: game.boss.alive, escape: game.stage === 'escape' },
+    );
     finishedFor = game.stage === 'done' ? finishedFor + dt : 0;
     if (finishedFor > VICTORY_LAP) finish();
   }
@@ -238,6 +251,7 @@ if (debug) {
       input,
       view,
       level,
+      audio,
       snapPose,
     },
   });

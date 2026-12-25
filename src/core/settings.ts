@@ -13,6 +13,9 @@ export interface Settings {
   quality: QualityChoice;
   /** Camera bank, cockpit sway and speed zoom. */
   cameraMotion: boolean;
+  /** 0..1. */
+  effectsVolume: number;
+  musicVolume: number;
   showStats: boolean;
 }
 
@@ -26,6 +29,8 @@ export const DEFAULT_SETTINGS: Settings = {
   touch: { size: 1, opacity: 0.65, swap: false },
   quality: 'auto',
   cameraMotion: true,
+  effectsVolume: 0.8,
+  musicVolume: 0.6,
   showStats: false,
 };
 
@@ -34,6 +39,7 @@ export const LIMITS = {
   autoLevelStrength: { min: 0.2, max: 5, step: 0.1 },
   size: { min: 0.7, max: 1.4, step: 0.05 },
   opacity: { min: 0.2, max: 1, step: 0.05 },
+  volume: { min: 0, max: 1, step: 0.05 },
 };
 
 const KEY = 'space-tunnel:settings:v1';
@@ -67,6 +73,8 @@ export function sanitizeSettings(raw: unknown): Settings {
       ? (r.quality as QualityChoice)
       : d.quality,
     cameraMotion: bool(r.cameraMotion, d.cameraMotion),
+    effectsVolume: num(r.effectsVolume, d.effectsVolume, LIMITS.volume),
+    musicVolume: num(r.musicVolume, d.musicVolume, LIMITS.volume),
     showStats: bool(r.showStats, d.showStats),
   };
 }
