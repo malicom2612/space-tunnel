@@ -6,14 +6,13 @@ import { FixedStepper } from './core/loop';
 import { loadSettings, saveSettings } from './core/settings';
 import { InputManager } from './input/manager';
 import { View } from './render/view';
-import { Bolts } from './sim/bolts';
-import { createShip, stepShip } from './sim/ship';
-import { TUNING } from './sim/tuning';
+import type { GameEvent } from './sim/events';
+import { Game } from './sim/game';
 import { Audio } from './ui/audio';
 import { lockDownGestures, tryImmersive } from './ui/browser';
 import { FlightHud } from './ui/flightHud';
 import { StatsHud } from './ui/hud';
-import { Minimap } from './ui/minimap';
+import { mapMarkers, Minimap } from './ui/minimap';
 import { Screens } from './ui/screens';
 import { createSettingsPanel } from './ui/settingsPanel';
 import './ui/styles.css';
@@ -26,12 +25,15 @@ let settings = loadSettings();
 
 const level = buildStation();
 const view = new View(canvas, level);
-const ship = createShip(level.start.center);
-const bolts = new Bolts();
+let game = new Game(level);
 const audio = new Audio();
 
 const stats = new StatsHud(ui);
-const flightHud = new FlightHud(ui, { pause: () => pause(), toggleView: () => toggleView() });
+const flightHud = new FlightHud(ui, {
+  pause: () => pause(),
+  toggleView: () => toggleView(),
+  cycleWeapon: () => input.state.cycle++,
+});
 const hud = flightHud.root;
 const minimap = new Minimap(hud, level);
 
@@ -39,7 +41,7 @@ const minimap = new Minimap(hud, level);
 const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
 let contextLost = false;
 let playing = false;
-let screenBeforeSettings: 'start' | 'pause' = 'start';
+let screenBeforeSettings: 'start' | 'pause' | 'complete' = 'start';
 
 const toggleView = () => (view.thirdPerson = !view.thirdPerson);
 const input = new InputManager(canvas, ui, settings, {
@@ -51,6 +53,7 @@ const input = new InputManager(canvas, ui, settings, {
   toggleView,
   confirm: () => {
     if (screens.current === 'start' || screens.current === 'pause') play();
+    else if (screens.current === 'complete') restart();
   },
   modeChanged: (mode) => screens.setMode(mode),
 });
@@ -69,11 +72,14 @@ const panel = createSettingsPanel(settings, (next) => {
 const screens = new Screens(ui, panel, {
   play: () => play(),
   settings: () => {
-    screenBeforeSettings = screens.current === 'pause' ? 'pause' : 'start';
+    const { current } = screens;
+    screenBeforeSettings = current === 'pause' || current === 'complete' ? current : 'start';
     screens.show('settings');
   },
   back: () => screens.show(screenBeforeSettings),
+  restart: () => restart(),
 });
+flightHud.onWeapon = (icon) => input.touch.setSecondary(icon);
 screens.setMode(input.mode);
 
 function setPlaying(value: boolean): void {
@@ -100,18 +106,55 @@ function pause(): void {
   if (document.pointerLockElement) document.exitPointerLock();
 }
 
-const previous = { position: ship.position.clone(), orientation: ship.orientation.clone() };
-const pose = { position: ship.position.clone(), orientation: ship.orientation.clone() };
-const stepper = new FixedStepper((dt) => {
-  previous.position.copyFrom(ship.position);
-  previous.orientation.copyFrom(ship.orientation);
-  const fired = bolts.fired;
-  stepShip(ship, input.state, settings, level.walls, dt);
-  bolts.step(ship, input.state.fire, level.walls, dt);
-  if (bolts.fired !== fired) {
-    audio.shot();
-    flightHud.shot();
+function restart(): void {
+  game = new Game(level);
+  view.reset();
+  flightHud.reset();
+  snapPose();
+  play();
+}
+
+/** Seconds from finishing the level to the results. */
+const VICTORY_LAP = 1.2;
+let finishedFor = 0;
+
+function finish(): void {
+  setPlaying(false);
+  const minutes = Math.floor(game.time / 60);
+  const seconds = String(Math.floor(game.time % 60)).padStart(2, '0');
+  const { shots } = game.player;
+  const accuracy = shots > 0 ? Math.min(100, Math.round((game.projectiles.hits / shots) * 100)) : 0;
+  screens.setResults([
+    ['Time', `${minutes}:${seconds}`],
+    ['Enemies destroyed', String(game.kills)],
+    ['Accuracy', `${accuracy}%`],
+    ['Ships lost', String(game.deaths)],
+  ]);
+  screens.show('complete');
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+
+function handle(e: GameEvent): void {
+  view.handle(e);
+  flightHud.handle(e, game);
+  if (e.type === 'fire') audio.shot();
+  if (e.type === 'respawn') snapPose();
+}
+
+const previous = { position: Vector3.Zero(), orientation: Quaternion.Identity() };
+const pose = { position: Vector3.Zero(), orientation: Quaternion.Identity() };
+/** After a jump there is nothing to blend from. */
+function snapPose(): void {
+  for (const p of [previous, pose]) {
+    p.position.copyFrom(game.ship.position);
+    p.orientation.copyFrom(game.ship.orientation);
   }
+}
+snapPose();
+const stepper = new FixedStepper((dt) => {
+  previous.position.copyFrom(game.ship.position);
+  previous.orientation.copyFrom(game.ship.orientation);
+  game.step(input.state, settings, dt);
 });
 
 applySettings();
@@ -159,20 +202,26 @@ updateNotices();
 
 document.getElementById('loading')?.remove();
 let last = performance.now();
+let alpha = 1;
 view.engine.runRenderLoop(() => {
   const now = performance.now();
   const dt = (now - last) / 1000;
+  last = now;
   input.poll();
   if (playing) {
-    const alpha = stepper.advance(dt);
+    alpha = stepper.advance(dt);
+    for (const e of game.events.splice(0)) handle(e);
+    const { ship } = game;
     Vector3.LerpToRef(previous.position, ship.position, alpha, pose.position);
     Quaternion.SlerpToRef(previous.orientation, ship.orientation, alpha, pose.orientation);
-    minimap.draw(ship, []);
-    if (bolts.impacts.length > 0) flightHud.impact();
-    flightHud.update(dt, ship.velocity.length() / TUNING.maxSpeed, view.zone);
+    minimap.draw(ship, mapMarkers(game));
   }
-  last = now;
-  view.render(pose, ship, bolts, playing ? dt : 0);
+  view.render(pose, game, alpha, playing ? dt : 0);
+  if (playing) {
+    flightHud.update(dt, game, view.zone, (p) => view.project(p));
+    finishedFor = game.stage === 'done' ? finishedFor + dt : 0;
+    if (finishedFor > VICTORY_LAP) finish();
+  }
   stats.frame(
     () =>
       `draw calls ${view.drawCalls}\ntriangles ${view.triangles}\nquality ${view.quality}\ninput ${input.mode}`,
@@ -181,5 +230,15 @@ view.engine.runRenderLoop(() => {
 
 if (debug) {
   // Read-only peek for automated browser checks.
-  Object.assign(window, { __game: { ship, bolts, input, view, level } });
+  Object.assign(window, {
+    __game: {
+      get game() {
+        return game;
+      },
+      input,
+      view,
+      level,
+      snapPose,
+    },
+  });
 }

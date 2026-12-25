@@ -17,7 +17,4 @@ export const TUNING = {
   /** |forward · worldUp| above which auto-level is fully off (and where it starts fading). */
   levelCutoff: 0.92,
   levelFadeStart: 0.7,
-  fireInterval: 0.18,
-  boltSpeed: 70,
-  boltLifetime: 1.5,
 };

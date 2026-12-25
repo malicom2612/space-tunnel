@@ -1,5 +1,7 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Game } from '../sim/game';
 import { localAxis, type Ship } from '../sim/ship';
+import { DOOR_COLORS } from '../world/levelVisual';
 import { isHall, isStep } from '../world/path';
 import type { Level } from '../world/station';
 import { cssColor } from './flightHud';
@@ -136,4 +138,19 @@ export class Minimap {
     ctx.stroke();
     ctx.restore();
   }
+}
+
+/** What the map shows besides the tunnels: the objective, doors, keys and hunting enemies. */
+export function mapMarkers(game: Game): Marker[] {
+  const out: Marker[] = [];
+  for (const d of game.doors.all) {
+    if (!d.opening) out.push({ position: d.position, color: cssColor(DOOR_COLORS[d.kind]) });
+  }
+  for (const e of game.enemies) {
+    if (e.state === 'attack' || e.state === 'search') {
+      out.push({ position: e.position, color: '#ff6a55' });
+    }
+  }
+  out.push({ position: game.goal, color: '#ffe27a', sticky: true });
+  return out;
 }

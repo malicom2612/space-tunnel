@@ -21,7 +21,7 @@ export type InputSettings = LookOptions & {
 export class InputManager {
   readonly state: InputState = createInputState();
   readonly desktop: DesktopInput;
-  private readonly touch: TouchInput;
+  readonly touch: TouchInput;
   private detected: InputMode = matchMedia('(pointer: coarse)').matches ? 'touch' : 'desktop';
   private current: InputMode = this.detected;
   private settings: InputSettings;
@@ -97,6 +97,7 @@ export class InputManager {
     this.padButtons = now;
     if (hit(9)) this.actions.pause();
     if (hit(3)) this.actions.toggleView();
+    if (hit(2) && this.enabled) this.state.cycle++;
     if (hit(0) && !this.enabled) this.actions.confirm();
     return pad;
   }

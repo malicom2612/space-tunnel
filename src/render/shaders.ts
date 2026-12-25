@@ -150,16 +150,31 @@ precision highp float;
 attribute vec3 position;
 attribute vec3 normal;
 attribute vec4 color;
+#ifdef INSTANCES
+attribute vec4 world0;
+attribute vec4 world1;
+attribute vec4 world2;
+attribute vec4 world3;
+attribute vec4 tint;
+#endif
 uniform mat4 world;
 uniform mat4 viewProjection;
 varying vec3 vPos;
 varying vec3 vNormal;
 varying vec4 vColor;
+varying float vFlash;
 void main() {
-  vec4 p = world * vec4(position, 1.0);
-  vPos = p.xyz;
-  vNormal = mat3(world) * normal;
+  mat4 place = world;
   vColor = color;
+  vFlash = 0.0;
+#ifdef INSTANCES
+  place = world * mat4(world0, world1, world2, world3);
+  vColor.rgb = mix(color.rgb, color.rgb * tint.rgb, color.a);
+  vFlash = tint.a;
+#endif
+  vec4 p = place * vec4(position, 1.0);
+  vPos = p.xyz;
+  vNormal = mat3(place) * normal;
   gl_Position = viewProjection * p;
 }`;
 
@@ -172,6 +187,7 @@ uniform vec3 flashColor[4];
 varying vec3 vPos;
 varying vec3 vNormal;
 varying vec4 vColor;
+varying float vFlash;
 void main() {
   vec3 V = normalize(eye - vPos);
   vec3 n = normalize(vNormal);
@@ -189,6 +205,7 @@ void main() {
     col += vColor.rgb * flashColor[i] * fall * fall / (1.0 + r2) * max(dot(n, normalize(f + 0.001)), 0.0);
   }
   col = mix(col, vColor.rgb, vColor.a);
+  col = mix(col, vec3(1.6, 1.5, 1.4), vFlash * 0.7);
   gl_FragColor = vec4(present(mix(col, fogColor, fogAmount(vPos))), 1.0);
 }`;
 
@@ -232,6 +249,13 @@ void main() {
     float r = length(p) / edge;
     cover = vColor.a * 0.85 * smoothstep(1.3, 0.3, r) * keep;
     glow = smoothstep(0.8, 0.0, r);
+  } else if (vShape.z > 4.5) {
+    float r = length(p);
+    glow = smoothstep(0.62, 0.9, r) * smoothstep(1.0, 0.92, r);
+  } else if (vShape.z > 3.5) {
+    float r = length(p);
+    cover = vColor.a * smoothstep(1.0, 0.1, r) * keep;
+    glow = cover;
   } else {
     float t = p.y * 0.5 + 0.5;
     float w = max(0.0, 1.0 - abs(p.x) / (1.0 - t * 0.8));

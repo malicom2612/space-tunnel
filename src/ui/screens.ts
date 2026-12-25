@@ -6,7 +6,9 @@ const HELP: Record<InputMode, [keys: string, action: string][]> = {
     ['Mouse', 'Look'],
     ['Space / C', 'Up / down'],
     ['Q / E', 'Roll'],
-    ['Click', 'Fire'],
+    ['Click', 'Laser'],
+    ['Right click / F', 'Secondary'],
+    ['Wheel / R', 'Next weapon'],
     ['V', 'Change view'],
     ['P / Esc', 'Pause'],
   ],
@@ -14,25 +16,28 @@ const HELP: Record<InputMode, [keys: string, action: string][]> = {
     ['Left side', 'Move'],
     ['Right side', 'Drag to look'],
     ['Buttons', 'Up, down, roll'],
-    ['Fire', 'Drag it to aim too'],
+    ['Fire, Ammo', 'Drag to aim too'],
+    ['Weapon name', 'Next weapon'],
   ],
   gamepad: [
     ['Left stick', 'Move'],
     ['Right stick', 'Look'],
     ['RT / LT', 'Up / down'],
     ['LB / RB', 'Roll'],
-    ['A', 'Fire'],
+    ['A / B', 'Laser / secondary'],
+    ['X', 'Next weapon'],
     ['Y', 'Change view'],
     ['Start', 'Pause'],
   ],
 };
 
-export type Screen = 'start' | 'pause' | 'settings' | null;
+export type Screen = 'start' | 'pause' | 'settings' | 'complete' | null;
 
 export interface ScreenActions {
   play(): void;
   settings(): void;
   back(): void;
+  restart(): void;
 }
 
 function button(label: string, onClick: () => void): HTMLButtonElement {
@@ -48,7 +53,9 @@ export class Screens {
   private readonly root = document.createElement('div');
   private readonly title = document.createElement('h1');
   private readonly help = document.createElement('dl');
+  private readonly results = document.createElement('dl');
   private readonly play: HTMLButtonElement;
+  private readonly restart: HTMLButtonElement;
   private readonly menu = document.createElement('div');
   private readonly options = document.createElement('div');
   current: Screen = null;
@@ -58,9 +65,13 @@ export class Screens {
     this.menu.className = this.options.className = 'column';
     this.play = button('', () => actions.play());
     this.play.className = 'primary';
+    this.restart = button('', () => actions.restart());
+    this.results.className = 'results';
     this.menu.append(
       this.help,
+      this.results,
       this.play,
+      this.restart,
       button('Settings', () => actions.settings()),
     );
     this.options.append(
@@ -76,16 +87,31 @@ export class Screens {
     this.root.hidden = screen === null;
     this.menu.hidden = screen === 'settings';
     this.options.hidden = screen !== 'settings';
-    this.title.textContent =
-      screen === 'pause' ? 'Paused' : screen === 'settings' ? 'Settings' : 'Space Tunnel';
+    const titles = { start: 'Space Tunnel', pause: 'Paused', settings: 'Settings' };
+    this.title.textContent = screen === 'complete' ? 'You made it out' : titles[screen ?? 'start'];
+    const done = screen === 'complete';
+    this.results.hidden = !done;
+    this.help.hidden = done;
+    this.play.hidden = done;
+    this.restart.hidden = !done && screen !== 'pause';
+    this.restart.textContent = done ? 'Fly again' : 'Restart level';
+    this.restart.classList.toggle('primary', done);
     this.play.textContent = screen === 'pause' ? 'Resume' : 'Launch';
     this.root.dataset.screen = screen ?? '';
     this.root.scrollTop = 0;
   }
 
+  setResults(rows: [label: string, value: string][]): void {
+    this.fill(this.results, rows);
+  }
+
   setMode(mode: InputMode): void {
-    this.help.replaceChildren(
-      ...HELP[mode].map(([keys, action]) => {
+    this.fill(this.help, HELP[mode]);
+  }
+
+  private fill(list: HTMLElement, rows: readonly [string, string][]): void {
+    list.replaceChildren(
+      ...rows.map(([keys, action]) => {
         const row = document.createElement('div');
         const dt = document.createElement('dt');
         const dd = document.createElement('dd');

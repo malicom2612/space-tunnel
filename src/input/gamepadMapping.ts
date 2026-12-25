@@ -15,7 +15,7 @@ export interface PadSnapshot {
   buttons: readonly { pressed: boolean; value: number }[];
 }
 
-/** Standard mapping: RT/LT = up/down, LB/RB = roll, A = fire. */
+/** Standard mapping: RT/LT = up/down, LB/RB = roll, A = fire, B = secondary. */
 export function mapGamepad(pad: PadSnapshot, out: InputState): void {
   const [mx, my] = deadzone(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
   const [lx, ly] = deadzone(pad.axes[2] ?? 0, pad.axes[3] ?? 0);
@@ -30,4 +30,5 @@ export function mapGamepad(pad: PadSnapshot, out: InputState): void {
   out.pitch = ly === 0 ? 0 : -ly * curve;
   out.roll = pressed(5) - pressed(4);
   out.fire = pressed(0) === 1;
+  out.fire2 = pressed(1) === 1;
 }

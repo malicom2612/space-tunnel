@@ -12,7 +12,7 @@ export interface TouchLayout {
   swap: boolean;
 }
 
-type ButtonName = 'up' | 'down' | 'rollLeft' | 'rollRight' | 'fire';
+type ButtonName = 'up' | 'down' | 'rollLeft' | 'rollRight' | 'fire' | 'fire2';
 
 const LABELS: Record<ButtonName, string> = {
   up: `${ICONS.up}<small>UP</small>`,
@@ -20,6 +20,7 @@ const LABELS: Record<ButtonName, string> = {
   rollLeft: `${ICONS.rollLeft}<small>ROLL</small>`,
   rollRight: `${ICONS.rollRight}<small>ROLL</small>`,
   fire: `${ICONS.fire}<small>FIRE</small>`,
+  fire2: `${ICONS.homing}<small>AMMO</small>`,
 };
 
 /**
@@ -83,8 +84,8 @@ export class TouchInput {
       button.innerHTML = LABELS[name];
       const pointers = new Set<number>();
       this.held.set(name, pointers);
-      // Dragging on the fire button also aims, so one thumb can do both.
-      const look = name === 'fire' ? this.lookHandlers() : null;
+      // Dragging on a fire button also aims, so one thumb can do both.
+      const look = name === 'fire' || name === 'fire2' ? this.lookHandlers() : null;
       this.track(button, {
         down: (e) => {
           pointers.add(e.pointerId);
@@ -159,6 +160,11 @@ export class TouchInput {
     this.root.classList.toggle('swap', swap);
   }
 
+  /** Icon of the selected weapon on the secondary fire button. */
+  setSecondary(icon: string): void {
+    this.root.querySelector('.btn-fire2')!.innerHTML = `${icon}<small>AMMO</small>`;
+  }
+
   setVisible(visible: boolean): void {
     if (this.root.hidden === !visible) return;
     this.root.hidden = !visible;
@@ -186,5 +192,6 @@ export class TouchInput {
     out.lookPitch -= this.dy * RADIANS_PER_PIXEL;
     this.dx = this.dy = 0;
     out.fire = on('fire') === 1;
+    out.fire2 = on('fire2') === 1;
   }
 }

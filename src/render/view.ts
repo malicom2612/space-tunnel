@@ -7,15 +7,20 @@ import type { BoundingSphere } from '@babylonjs/core/Culling/boundingSphere';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
-import type { Bolts } from '../sim/bolts';
 import { raycast } from '../sim/collision';
+import { mulberry32 } from '../core/rng';
+import { SIM_DT } from '../core/loop';
+import type { GameEvent } from '../sim/events';
+import type { Game } from '../sim/game';
+import { lookRotation } from '../sim/orient';
 import { localAxis, type Ship } from '../sim/ship';
 import { TUNING } from '../sim/tuning';
 import { buildLevelVisual } from '../world/levelVisual';
 import type { Zone } from '../world/path';
 import type { Level } from '../world/station';
+import { Actors } from './actors';
 import { Dust } from './dust';
-import { Fx, type Flame } from './fx';
+import { Fx } from './fx';
 import type { HullMesh } from './hull';
 import { Materials } from './materials';
 import { glowMesh, hullMesh, makeMesh, surfaceMesh } from './meshes';
@@ -46,6 +51,7 @@ export class View {
   private readonly neon: ShaderMaterial;
   private readonly halo: ShaderMaterial;
   private readonly hull: ShaderMaterial;
+  private readonly hulls: ShaderMaterial[];
   private readonly shipMesh: Mesh;
   private readonly cockpit: Mesh;
   private readonly chunks: { meshes: Mesh[]; sphere: BoundingSphere }[];
@@ -54,7 +60,12 @@ export class View {
   private readonly dust: Dust;
   private readonly sway = new Vector3();
   private bank = 0;
-  private lastFired = 0;
+  private readonly actors: Actors;
+  private shake = 0;
+  private readonly rng = mulberry32(77);
+  private rumbleIn = 1;
+  private readonly arrows: { position: Vector3; direction: Vector3 }[] = [];
+  private arrowsIn = 0;
   private readonly instrumentation: SceneInstrumentation;
   private readonly fog = new Color3();
   private readonly accent = new Color3();
@@ -124,13 +135,19 @@ export class View {
       mesh.position.copyFrom(fan.center);
       mesh.scaling.set(fan.radius, fan.radius, 1);
       mesh.setEnabled(true);
-      return { mesh, facing: Quaternion.FromLookDirectionLH(fan.axis, fan.up) };
+      return { mesh, facing: lookRotation(fan.axis, fan.up) };
     });
     this.shipMesh = this.moving('ship', buildShipHull());
     this.cockpit = this.moving('cockpit', buildCockpit());
     // Drawn over the level, so walls never poke through the canopy.
     this.cockpit.renderingGroupId = 1;
     this.dust = new Dust(this.scene, this.materials);
+    const instanced = this.materials.create('hull', {
+      attributes: ['position', 'normal', 'color', 'tint'],
+      uniforms: ['accent', 'upDir'],
+    });
+    this.hulls = [this.hull, instanced];
+    this.actors = new Actors(this.scene, instanced);
     this.fx = new Fx(this.scene, this.materials);
     this.instrumentation = new SceneInstrumentation(this.scene);
     this.applyQuality();
@@ -143,9 +160,32 @@ export class View {
     return mesh;
   }
 
-  /** `dt` is 0 while the game is paused, which freezes all effects. */
-  render(pose: Pose, ship: Ship, bolts: Bolts, dt: number): void {
+  /** Show something that happened. */
+  handle(e: GameEvent): void {
+    this.fx.handle(e);
+    if (e.type === 'hurt') this.shake = Math.min(1, this.shake + e.amount * 0.035);
+    if (e.type === 'explosion') {
+      const d = Vector3.Distance(e.position, this.camera.position);
+      this.shake = Math.min(1, this.shake + (e.size * 0.35) / (3 + d));
+    }
+    if (e.type === 'respawn') this.shake = 0;
+  }
+
+  /** Forget all effects, for a new game. */
+  reset(): void {
+    this.fx.clear();
+    this.shake = 0;
+    this.arrows.length = 0;
+  }
+
+  /**
+   * `dt` is 0 while the game is paused, which freezes all effects. `alpha` is how far
+   * this frame lies between the last two simulation steps.
+   */
+  render(pose: Pose, game: Game, alpha: number, dt: number): void {
     this.time += dt;
+    const { ship } = game;
+    const lag = (alpha - 1) * SIM_DT;
     const camera = this.camera;
     const right = localAxis(pose.orientation, 1, 0, 0);
     const up = localAxis(pose.orientation, 0, 1, 0);
@@ -166,7 +206,8 @@ export class View {
 
     this.shipMesh.setEnabled(this.thirdPerson);
     this.cockpit.setEnabled(!this.thirdPerson);
-    const flames: Flame[] = [];
+    this.actors.update(game, pose.position, this.time, lag);
+    const { flames, glows } = this.actors;
     if (this.thirdPerson) {
       this.shipMesh.position.copyFrom(pose.position);
       const roll = Quaternion.RotationAxis(Vector3.Forward(), -this.bank * 2.5);
@@ -191,12 +232,20 @@ export class View {
     const spin = Quaternion.RotationAxis(Vector3.Forward(), this.time * 2.2);
     for (const f of this.fans) f.facing.multiplyToRef(spin, f.mesh.rotationQuaternion!);
 
-    if (bolts.fired !== this.lastFired) {
-      this.lastFired = bolts.fired;
-      this.fx.muzzle(pose.position.add(forward.scale(1.2)).addInPlace(up.scale(-0.3)));
-    }
-    for (const impact of bolts.impacts.splice(0)) this.fx.impact(impact);
-    this.fx.update(dt, camera.position, right, up, bolts.active, flames);
+    this.shaking(dt);
+    this.escape(game, forward, dt);
+    this.fx.update(
+      dt,
+      this.time,
+      camera.position,
+      right,
+      up,
+      lag,
+      game.projectiles,
+      flames,
+      glows,
+      this.arrows,
+    );
     this.dust.update(ship.velocity, this.accent);
 
     for (const { meshes, sphere } of this.chunks) {
@@ -212,10 +261,80 @@ export class View {
     this.neon.setFloat('halo', 0);
     this.halo.setFloat('time', this.time);
     this.halo.setFloat('halo', PROFILES[this.quality].halo);
-    this.hull.setColor3('accent', this.accent);
-    this.hull.setVector3('upDir', Vector3.Up());
+    for (const m of this.hulls) {
+      m.setColor3('accent', this.accent);
+      m.setVector3('upDir', Vector3.Up());
+    }
     this.scene.render();
     if (this.setting === 'auto' && dt > 0 && this.governor.frame(dt)) this.applyQuality();
+  }
+
+  /** Rolls the picture only, so the aim point stays put. */
+  private shaking(dt: number): void {
+    this.shake *= Math.exp(-dt * 3.5);
+    if (!this.motion || this.shake < 0.01) return;
+    const amount = this.shake * this.shake;
+    const roll = Quaternion.RotationAxis(
+      Vector3.Forward(),
+      Math.sin(this.time * 53) * 0.035 * amount,
+    );
+    this.camera.rotationQuaternion!.multiplyInPlace(roll);
+    const jolt = localAxis(
+      this.camera.rotationQuaternion!,
+      Math.sin(this.time * 71) * 0.12 * amount,
+      Math.sin(this.time * 59) * 0.12 * amount,
+      0,
+    );
+    this.camera.position.addInPlace(jolt);
+  }
+
+  /** The way out: arrows along the route, and blasts in the walls around the ship. */
+  private escape(game: Game, forward: Vector3, dt: number): void {
+    if (game.stage !== 'escape') {
+      this.arrows.length = 0;
+      return;
+    }
+    this.arrowsIn -= dt;
+    if (this.arrowsIn <= 0) {
+      this.arrowsIn = 0.3;
+      this.arrows.length = 0;
+      const route = game.route();
+      for (let i = 0; i + 1 < route.length && this.arrows.length < 16; i++) {
+        const direction = route[i + 1]!.subtract(route[i]!);
+        const length = direction.length();
+        if (length < 0.5) continue;
+        direction.scaleInPlace(1 / length);
+        // Below the flight line, so they do not hide what is ahead.
+        const down = Vector3.Down().addInPlace(direction.scale(direction.y));
+        const position = route[i]!.add(down.scaleInPlace(2.2));
+        this.arrows.push({ position, direction });
+      }
+    }
+    this.rumbleIn -= dt;
+    if (this.rumbleIn <= 0 && dt > 0) {
+      this.rumbleIn = 0.5 + this.rng() * 0.9;
+      const off = new Vector3(this.rng() - 0.5, this.rng() - 0.5, this.rng() - 0.5).normalize();
+      const dir = off.addInPlace(forward.scale(0.8)).normalize();
+      const from = game.ship.position;
+      const hit = raycast(this.level.walls, from, dir, 30);
+      if (hit !== null) {
+        const position = from.add(dir.scale(hit - 0.4));
+        this.handle({ type: 'explosion', position, size: 2 + this.rng() * 2 });
+      }
+    }
+  }
+
+  /** Where a point appears on the screen, in CSS pixels. Null when behind the camera. */
+  project(p: Vector3): { x: number; y: number } | null {
+    const engine = this.engine;
+    const at = Vector3.TransformCoordinates(p, this.scene.getTransformMatrix());
+    const local = p.subtract(this.camera.position);
+    if (Vector3.Dot(local, localAxis(this.camera.rotationQuaternion!, 0, 0, 1)) <= 0) return null;
+    const canvas = engine.getRenderingCanvas()!;
+    return {
+      x: (at.x * 0.5 + 0.5) * canvas.clientWidth,
+      y: (0.5 - at.y * 0.5) * canvas.clientHeight,
+    };
   }
 
   /** Smoothed turn rate (x = right, y = up), including mouse and touch look. */
