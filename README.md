@@ -49,14 +49,21 @@ one AMMO button:
 - The left thumb moves. Pull it past the arrow above the stick and let go to keep flying forward.
 - The right thumb aims, and a quick swipe turns further. Up and down is looking there and flying.
 - The laser fires by itself on target, the sight is drawn in near enemies and the ship levels itself.
-- **Tilt steering** (on by default, button on the start screen): lower the right side of the phone to turn
-  right, tip the top away to look down, and hold it there to keep turning. About 15 degrees is full speed.
-  The grip at launch is the centre; the third button at the top sets it again. Dragging still works.
-  iOS and recent Chrome ask for permission first. The setting `aim` uses small movements for fine aim only.
+- **Tilt steering** (on by default, button on the start screen): lower one side of the phone to turn there,
+  and hold it to keep turning; about 13 degrees is full speed. Up and down is an angle, not a speed: tip
+  the top towards you to look up that much, level is the horizon. The grip at launch is the centre; the
+  third button at the top sets it again. Dragging still works. iOS and recent Chrome ask for permission
+  first. The setting `aim` uses small movements for fine aim only.
 - Difficulty `auto` is easy with these controls; the numbers are under `easy` in `src/config/player.json`.
 
 Each part has its own switch in the settings. Code: `src/input/touchFeel.ts`, `src/input/tilt.ts`,
 `src/input/tiltSteer.ts`, `src/sim/assist.ts`.
+
+## Training
+
+**Training** on the start screen teaches the controls in the empty core chamber: seven lessons from flying
+straight to missiles, with nothing shooting back. Lessons can be skipped, and with tilt steering the
+sensitivity can be changed while flying. Code: `src/sim/training.ts`, texts in `src/ui/trainingText.ts`.
 
 ## InputState
 
@@ -70,6 +77,7 @@ Every scheme writes this shape (`src/input/inputState.ts`); the simulation reads
     yaw,
     pitch,
     roll, // -1..1 turn rates: right, nose up, roll right
+    climb, // angle to look at above the horizon, or null
     lookYaw,
     lookPitch, // radians from mouse / touch drag since last step
     fire,

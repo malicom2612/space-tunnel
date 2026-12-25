@@ -91,12 +91,14 @@ export function stepShip(
   ship.pendingYaw -= lookYaw;
   ship.pendingPitch -= lookPitch;
 
-  rotateLocal(
-    ship,
-    ship.yawRate * dt + lookYaw,
-    ship.pitchRate * dt + lookPitch,
-    ship.rollRate * dt,
-  );
+  let yaw = ship.yawRate * dt;
+  if (input.climb !== null) {
+    // The angle above the horizon is set separately, so turning must not change it: go around
+    // the world's up instead of the ship's. Matters in shafts, looking almost straight up.
+    Quaternion.RotationAxis(Vector3.Up(), yaw).multiplyToRef(ship.orientation, ship.orientation);
+    yaw = 0;
+  }
+  rotateLocal(ship, yaw + lookYaw, ship.pitchRate * dt + lookPitch, ship.rollRate * dt);
   if (options.autoLevel && Math.abs(input.roll) < 0.05) {
     autoLevel(ship, options.autoLevelStrength, dt);
   }

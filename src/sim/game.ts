@@ -13,13 +13,17 @@ import type { GameEvent } from './events';
 import type { Target } from './health';
 import { lookRotation } from './orient';
 import { Player } from './player';
+import { Climb } from './climb';
 import { Projectiles } from './projectiles';
 import { createShip, localAxis, stepShip, type FlightOptions, type Ship } from './ship';
 
+import type { Training } from './training';
+
 export type Stage =
-  'redKey' | 'redDoor' | 'blueKey' | 'blueDoor' | 'core' | 'boss' | 'escape' | 'done';
+  'training' | 'redKey' | 'redDoor' | 'blueKey' | 'blueDoor' | 'core' | 'boss' | 'escape' | 'done';
 
 const OBJECTIVES: Record<Stage, string> = {
+  training: '',
   redKey: 'Find the red key',
   redDoor: 'Open the red door',
   blueKey: 'Find the blue key',
@@ -74,6 +78,7 @@ export class Game {
   /** 0..1: how much of a fight is going on, for the music. */
   danger = 0;
   private readonly assist = new Assist();
+  private readonly climb = new Climb();
   private readonly rng: Rng;
   private readonly world: EnemyWorld;
   private readonly targets: Target[] = [];
@@ -84,6 +89,8 @@ export class Game {
   constructor(
     readonly level: Level,
     seed = 1,
+    /** Practice in the empty core chamber instead of the mission. */
+    readonly training: Training | null = null,
   ) {
     this.rng = mulberry32(seed);
     this.checkpoint = level.start;
@@ -106,6 +113,14 @@ export class Game {
       rng: this.rng,
       easy: false,
     };
+    if (training) {
+      this.stage = 'training';
+      this.boss.state = 'dead';
+      this.enemies.length = this.pickups.length = 0;
+      this.checkpoint = level.arena.ring;
+      this.ship.position.copyFrom(training.start);
+      this.ship.orientation.copyFrom(lookRotation(level.arena.ring.forward));
+    }
   }
 
   private pickup({ kind, position }: PickupSpawn): Pickup {
@@ -130,6 +145,8 @@ export class Game {
     const key = (kind: PickupKind) =>
       this.pickups.find((p) => p.kind === kind)?.position ?? level.start.center;
     switch (this.stage) {
+      case 'training':
+        return this.training!.goal ?? this.ship.position;
       case 'redKey':
         return key('keyRed');
       case 'blueKey':
@@ -149,6 +166,7 @@ export class Game {
 
   /** Waypoints from the ship to the goal, ignoring locked doors. */
   route(): Vector3[] {
+    if (this.training) return [this.goal];
     const { nav } = this.level;
     const { goal } = this;
     const from = nav.nearest(this.ship.position);
@@ -175,6 +193,7 @@ export class Game {
       const { assist } = options;
       // The turn rate lasts until the next read of the controls; slow it for this step only.
       const { yaw, pitch } = input;
+      this.climb.step(ship, input, !!assist?.aimAssist && !!this.lock, dt);
       if (assist) this.assist.step(ship, input, this.lock, player.energy, assist, dt);
       stepShip(ship, input, options, level.walls, dt);
       input.yaw = yaw;
@@ -185,10 +204,12 @@ export class Game {
       }
       this.collect(dt);
     }
-    this.doors.step(ship.position, player.keys, events, dt);
+    if (this.training) this.training.step(ship, player, this.enemies, events, dt);
+    else this.doors.step(ship.position, player.keys, events, dt);
 
     let hunting = 0;
-    for (const e of this.enemies) {
+    // Training drones only do what the lesson makes them do.
+    for (const e of this.training ? [] : this.enemies) {
       const near = Vector3.Distance(e.position, ship.position) < ACTIVE_DISTANCE;
       if (near || e.state !== 'patrol') e.step(this.world, dt);
       if (e.state === 'attack') hunting += e.kind === 'turret' ? 0.35 : 0.5;
@@ -291,7 +312,7 @@ export class Game {
       const position = e.position.clone();
       this.events.push({ type: 'kill', kind: e.kind, position });
       this.events.push({ type: 'explosion', position, size: e.radius * 3 });
-      if (this.rng() < e.config.drop) {
+      if (!this.training && this.rng() < e.config.drop) {
         this.pickups.push({ kind: this.drop(), position, away: 0, returns: false });
       }
     }
@@ -316,6 +337,11 @@ export class Game {
     };
     const here = () => this.nearestRing();
     switch (this.stage) {
+      case 'training':
+        if (!this.training!.done) break;
+        this.stage = 'done';
+        events.push({ type: 'complete' });
+        break;
       case 'redKey':
         if (player.keys.has('red')) go('redDoor', here());
         break;
@@ -391,6 +417,7 @@ export class Game {
     ship.position.copyFrom(center).addInPlace(forward.scale(door ? -3 : 0));
     ship.velocity.setAll(0);
     ship.orientation.copyFrom(lookRotation(forward, up));
+    this.climb.reset();
     ship.yawRate = ship.pitchRate = ship.rollRate = ship.pendingYaw = ship.pendingPitch = 0;
     if (this.stage === 'boss') {
       this.stage = 'core';

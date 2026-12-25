@@ -10,6 +10,8 @@ export interface InputState {
   yaw: number;
   /** Turn rate: -1 nose down .. +1 nose up. */
   pitch: number;
+  /** Look at this angle above the horizon, in radians; null = steered by `pitch` alone. */
+  climb: number | null;
   /** -1 roll left .. +1 roll right. */
   roll: number;
   /** Pointer-style look since the last read, in radians (+ right / + nose up). */
@@ -29,6 +31,7 @@ export function createInputState(): InputState {
     moveZ: 0,
     yaw: 0,
     pitch: 0,
+    climb: null,
     roll: 0,
     lookYaw: 0,
     lookPitch: 0,

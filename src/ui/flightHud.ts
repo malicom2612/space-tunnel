@@ -34,6 +34,9 @@ export interface HudActions {
   cycleWeapon(): void;
   /** Take the way the phone is held now as straight ahead. */
   centreTilt(): void;
+  skipLesson(): void;
+  /** Change the tilt sensitivity by one step. */
+  tiltSpeed(step: 1 | -1): void;
 }
 
 /** Sight, bars, ammo, keys, objective, warnings: everything drawn over the game. */
@@ -52,6 +55,7 @@ export class FlightHud {
   private ahead: Vector3 | null = null;
   private distance = 0;
   private toastFor = 0;
+  private lesson: string | null = null;
   /** Last text or style written per element, so the page is only touched on change. */
   private readonly written = new Map<string, string>();
   private readonly el: Record<string, HTMLElement> = {};
@@ -77,6 +81,14 @@ export class FlightHud {
   <div class="countdown" data-el="countdown" hidden></div>
   <div class="boss" data-el="boss" hidden><span>${BOSS.name}</span><i data-el="bossBar"></i></div>
   <div class="objective" data-el="objective"></div>
+  <div class="lesson" data-el="lesson" hidden>
+    <span data-el="hint"></span>
+    <div class="row">
+      <span class="tilt-speed" data-el="tiltSpeed"><button type="button" aria-label="Tilt less sensitive">−</button>
+        <span data-el="tiltValue"></span><button type="button" aria-label="Tilt more sensitive">+</button></span>
+      <button type="button">Skip</button>
+    </div>
+  </div>
   <div class="zone-title" data-el="title"></div>
 </div>
 <div class="toast" data-el="toast" role="status"></div>
@@ -97,11 +109,14 @@ export class FlightHud {
     for (const el of this.root.querySelectorAll<HTMLElement>('[data-el]')) {
       this.el[el.dataset.el!] = el;
     }
-    const [weapon, pause, view, centre] = this.root.querySelectorAll('button');
+    const [weapon, pause, view, centre, less, more, skip] = this.root.querySelectorAll('button');
     weapon!.addEventListener('click', actions.cycleWeapon);
     pause!.addEventListener('click', actions.pause);
     view!.addEventListener('click', actions.toggleView);
     centre!.addEventListener('click', actions.centreTilt);
+    less!.addEventListener('click', () => actions.tiltSpeed(-1));
+    more!.addEventListener('click', () => actions.tiltSpeed(1));
+    skip!.addEventListener('click', actions.skipLesson);
   }
 
   private write(
@@ -150,6 +165,9 @@ export class FlightHud {
       case 'pickup':
         this.toast(PICKUP_TEXT[e.kind]);
         break;
+      case 'cue':
+        if (e.big) this.toast('Well done', 1);
+        break;
       case 'locked':
       case 'message':
         this.toast(e.text, 3);
@@ -169,6 +187,16 @@ export class FlightHud {
       default:
         break;
     }
+  }
+
+  /** What to practise now, or null outside training. `tilt` is the sensitivity, if tilting. */
+  setLesson(lesson: { title: string; hint: string; tilt: number | null } | null): void {
+    this.lesson = lesson?.title ?? null;
+    this.show('lesson', !!lesson);
+    if (!lesson) return;
+    this.text('hint', lesson.hint);
+    this.show('tiltSpeed', lesson.tilt !== null);
+    if (lesson.tilt !== null) this.text('tiltValue', `Tilt ${lesson.tilt.toFixed(1)}`);
   }
 
   /** A dot beside the sight shows how hard the phone is turning the ship. */
@@ -263,8 +291,11 @@ export class FlightHud {
       this.distance = left;
     }
     const fighting = stage === 'boss';
-    const text = fighting ? BOSS.phases[game.boss.phase]!.hint : game.objective;
-    this.text('objective', fighting || !text ? text : `${text} · ${Math.round(this.distance)} m`);
+    const text = this.lesson ?? (fighting ? BOSS.phases[game.boss.phase]!.hint : game.objective);
+    this.text(
+      'objective',
+      fighting || this.lesson || !text ? text : `${text} · ${Math.round(this.distance)} m`,
+    );
     if (!this.ahead) return;
     const to = this.ahead.subtract(ship.position);
     const x = Vector3.Dot(to, localAxis(ship.orientation, 1, 0, 0));

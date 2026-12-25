@@ -6,17 +6,20 @@ import type { Enemy } from '../sim/enemy';
 import type { Game } from '../sim/game';
 import { lookRotation } from '../sim/orient';
 import { localAxis } from '../sim/ship';
+import { GATE_RADIUS, type Training } from '../sim/training';
 import { DOOR_COLORS } from '../world/levelVisual';
 import { at, TUNNEL, type Rgb } from '../world/path';
 import { Batch } from './batch';
 import { isMissile, type Flame, type Glow } from './fx';
 import type { HullMesh } from './hull';
 import {
+  buildBeacon,
   buildBoss,
   buildChaser,
   buildDoor,
   buildDrum,
   buildEnergy,
+  buildGate,
   buildGunner,
   buildHealth,
   buildKey,
@@ -69,6 +72,8 @@ export class Actors {
       energy: batch('energy', buildEnergy(), 32),
       scatter: batch('scatter', buildDrum(), 32),
       key: batch('key', buildKey(), 2),
+      gate: batch('gate', buildGate(), 8),
+      beacon: batch('beacon', buildBeacon(), 1),
       door: batch('door', buildDoor(), 16),
     };
   }
@@ -81,6 +86,7 @@ export class Actors {
     for (const e of game.enemies) if (near(e.position)) this.enemy(e, time, lag);
     this.pickups(game, near, time);
     this.missiles(game, lag);
+    if (game.training) this.lesson(game.training, eye, time);
     this.doors(game, near, time);
     if (near(game.boss.position)) this.boss(game, time, lag);
     for (const b of Object.values(this.batches)) b.flush();
@@ -140,6 +146,21 @@ export class Actors {
         }
       } else this.batches[p.kind]!.add(position, turn, 1, color);
     });
+  }
+
+  /** The next gate or light is bright green; later gates are dim. */
+  private lesson({ gates, beacons }: Training, eye: Vector3, time: number): void {
+    const pulse = 1 + 0.25 * Math.sin(time * 5);
+    gates.forEach((g, i) => {
+      const color: Rgb = i === 0 ? [0.25 * pulse, 1.7 * pulse, 0.6 * pulse] : [0.12, 0.3, 0.4];
+      this.batches.gate!.add(g.position, lookRotation(g.forward), GATE_RADIUS, color);
+    });
+    const [b] = beacons;
+    if (!b) return;
+    const color: Rgb = [1.6 * (1 - b.held) + 0.2, 1.5, 0.3 + 0.5 * b.held];
+    const facing = lookRotation(eye.subtract(b.position).normalize());
+    this.batches.beacon!.add(b.position, facing, 0.7 + 0.5 * (1 - b.held), color);
+    this.glows.push({ position: b.position, size: 2, color: scale(color, 0.35) });
   }
 
   private missiles(game: Game, lag: number): void {

@@ -579,6 +579,39 @@ dd {
   font-size: 16px;
   font-weight: 600;
 }
+.lesson {
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 420px;
+  font-size: 15px;
+}
+.lesson[hidden],
+.lesson [hidden] {
+  display: none;
+}
+/* Between the thumbs, clear of the sight. */
+.lesson .row {
+  position: fixed;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  left: 50%;
+  flex-wrap: nowrap;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+.lesson button {
+  min-width: 44px;
+  padding: 0 12px;
+  background: var(--glass);
+  pointer-events: auto;
+}
+.tilt-speed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .countdown {
   font-size: 46px;
   font-weight: 700;
@@ -730,4 +763,14 @@ dd {
 .note {
   margin: 0 0 10px;
   color: #ffd28a;
+}
+
+@media (max-height: 340px) {
+  h1 {
+    margin-bottom: 8px;
+    font-size: 24px;
+  }
+  .column {
+    gap: 7px;
+  }
 }

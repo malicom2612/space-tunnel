@@ -168,6 +168,10 @@ export class AudioEngine {
         if (e.kind === 'keyRed' || e.kind === 'keyBlue') this.chime([523, 659, 784, 1047], 0.11);
         else this.chime([660, 990], 0.07);
         break;
+      case 'cue':
+        if (e.big) this.chime([523, 659, 784], 0.1);
+        else this.chime([660, 990], 0.07);
+        break;
       case 'door':
         this.burst(e.position, { filter: 'lowpass', from: 300, to: 1400, time: 0.7, gain: 0.8 });
         this.tone(e.position, { type: 'sawtooth', from: 70, to: 110, time: 0.7, gain: 0.3 });

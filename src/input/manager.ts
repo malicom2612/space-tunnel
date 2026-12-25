@@ -125,6 +125,7 @@ export class InputManager {
     else Object.assign(s, createInputState());
     applyLookOptions(s, this.settings);
     // The phone has its own sensitivity and directions, apart from dragging.
+    s.climb = null;
     const { tilt, tiltSensitivity, tiltInvertX, tiltInvertY } = this.settings.touch;
     if (tilt !== 'off' && this.current === 'touch') {
       const options = { sensitivity: tiltSensitivity, invertX: tiltInvertX, invertY: tiltInvertY };

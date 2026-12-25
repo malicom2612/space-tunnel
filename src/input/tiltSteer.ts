@@ -1,15 +1,23 @@
-/** Pure maths of steering by tilt: hold the phone tilted and the ship keeps turning. */
+/**
+ * Pure maths of steering by tilt. Sideways sets how fast to turn, so a full circle is possible.
+ * Up and down sets where to look, so a small tilt stays a small look.
+ */
 
 export type Vec = [x: number, y: number, z: number];
 
 const RAD = Math.PI / 180;
-/** Degrees around the resting position that do nothing. Vertical is harder to hold still. */
-const DEAD_YAW = 2.5;
-const DEAD_PITCH = 3.5;
+/** Degrees around the resting position that do nothing. */
+const DEAD = 1.8;
 /** Degrees for the full turn rate at sensitivity 1. */
-const FULL = 15;
-const CURVE = 1.4;
-const MAX_PITCH = 0.7;
+const FULL = 13;
+const CURVE = 1.25;
+/** Degrees of tilt to look at the steepest angle, and that angle in radians. */
+const CLIMB_FULL = 18;
+export const CLIMB_MAX = 85 * RAD;
+const CLIMB_CURVE = 1.2;
+/** Degrees around the resting position in which slowly sinking hands are followed. */
+const FOLLOW_SIDE = 1.8;
+const FOLLOW_BACK = 1.2;
 
 const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec, b: Vec): Vec => [
@@ -52,18 +60,17 @@ export function tiltFrom(rest: Vec, up: Vec): { side: number; back: number } {
   };
 }
 
-function rate(degrees: number, dead: number, sensitivity: number): number {
-  const size = Math.max(0, Math.abs(degrees) - dead);
-  const share = Math.min(1, (size * sensitivity) / (FULL - dead));
-  return Math.sign(degrees) * share ** CURVE;
+/** Sideways tilt in degrees to a turn rate, -1..1. */
+export function turnFrom(side: number, sensitivity: number): number {
+  const size = Math.max(0, Math.abs(side) - DEAD);
+  const share = Math.min(1, (size * sensitivity) / (FULL - DEAD));
+  return Math.sign(side) * share ** CURVE;
 }
 
-/** Tilt in degrees to turn rates -1..1: right and nose up. */
-export function steerRate(side: number, back: number, sensitivity: number) {
-  return {
-    yaw: rate(side, DEAD_YAW, sensitivity),
-    pitch: rate(back, DEAD_PITCH, sensitivity) * MAX_PITCH,
-  };
+/** Tilt towards (+) or away from the player in degrees to an angle above the horizon. */
+export function climbFrom(back: number, sensitivity: number): number {
+  const share = Math.min(1, (Math.abs(back) * sensitivity) / CLIMB_FULL);
+  return Math.sign(back) * share ** CLIMB_CURVE * CLIMB_MAX;
 }
 
 /** Learns how the player holds the phone and measures from there. */
@@ -89,12 +96,12 @@ export class TiltCentre {
       if (this.count === 0) this.since = now;
       this.sum = [this.sum[0] + up[0], this.sum[1] + up[1], this.sum[2] + up[2]];
       this.count++;
-      if (this.count < 5 || now - this.since < 350) return null;
+      if (this.count < 5 || now - this.since < 500) return null;
       this.rest = normal(this.sum);
     }
     const tilt = tiltFrom(this.rest, up);
-    // Hands sink slowly. Follow that, but only where the tilt does nothing anyway.
-    if (Math.abs(tilt.side) < DEAD_YAW && Math.abs(tilt.back) < DEAD_PITCH) {
+    // Hands sink slowly. Follow that, but only around the centre.
+    if (Math.abs(tilt.side) < FOLLOW_SIDE && Math.abs(tilt.back) < FOLLOW_BACK) {
       const k = dt / 10;
       const [x, y, z] = this.rest;
       this.rest = normal([x + (up[0] - x) * k, y + (up[1] - y) * k, z + (up[2] - z) * k]);

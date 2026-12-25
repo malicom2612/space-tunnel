@@ -18,6 +18,8 @@ export type GameEvent =
   | { type: 'windup'; position: Vector3 }
   | { type: 'empty' }
   | { type: 'message'; text: string }
+  /** A part (or with `big` all) of a lesson is done. */
+  | { type: 'cue'; big: boolean }
   | { type: 'bossPhase'; hint: string }
   | { type: 'escape' }
   | { type: 'complete' };

@@ -1,6 +1,6 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { createInputState, type InputState } from '../src/input/inputState';
-import { steerRate } from '../src/input/tiltSteer';
+import { climbFrom, turnFrom } from '../src/input/tiltSteer';
 import { raycast } from '../src/sim/collision';
 import { detour } from '../src/sim/nav';
 import type { Game, GameOptions } from '../src/sim/game';
@@ -37,6 +37,7 @@ export class Bot {
   private readonly seen: [number, number][] = [];
   private side = 0;
   private back = 0;
+  private trim = 0;
 
   private steer(yaw: number, pitch: number, dt: number): void {
     const { input, t } = this;
@@ -45,16 +46,20 @@ export class Bot {
     const [x, y] = this.seen.length > 0.15 / dt ? this.seen.shift()! : [0, 0];
     // Eases off early, as people do, because the ship keeps turning until the hand is back.
     // Tilts at least until the ship reacts.
-    const wish = (error: number) =>
-      Math.abs(error) < 0.03 ? 0 : Math.max(-20, Math.min(20, Math.sign(error) * 3 + error * 28));
+    const wish = Math.abs(x) < 0.03 ? 0 : Math.max(-16, Math.min(16, Math.sign(x) * 2.3 + x * 22));
     const move = (from: number, to: number) =>
       from + Math.max(-90 * dt, Math.min(90 * dt, to - from));
-    this.side = move(this.side, wish(x));
-    this.back = move(this.back, wish(y));
-    const shake = (k: number) => Math.sin(t * k) + 0.5 * Math.sin(t * k * 2.7);
-    const turn = steerRate(this.side + shake(3.1), this.back + shake(2.3), 1);
-    input.yaw = turn.yaw;
-    input.pitch = turn.pitch;
+    this.side = move(this.side, wish);
+    // Up and down: knows roughly which tilt gives which angle, and corrects what is left.
+    const forward = localAxis(this.game.ship.orientation, 0, 0, 1);
+    const angle = Math.asin(Math.max(-1, Math.min(1, forward.y))) + y;
+    let tip = 0;
+    while (tip < 18 && climbFrom(tip, 1) < Math.abs(angle)) tip += 0.25;
+    this.trim = Math.max(-3, Math.min(3, this.trim + y * 8 * dt));
+    this.back = move(this.back, Math.sign(angle) * tip * 0.9 + this.trim);
+    const shake = (k: number) => 0.7 * (Math.sin(t * k) + 0.5 * Math.sin(t * k * 2.7));
+    input.yaw = turnFrom(this.side + shake(3.1), 1);
+    input.climb = climbFrom(this.back + shake(2.3) * 0.5, 1);
   }
 
   private target(): Target | null {
@@ -131,10 +136,11 @@ export class Bot {
     input.moveZ = m.z;
     const aligned = a.z > 0 && Math.hypot(a.x, a.y) / a.z < 0.09;
     input.fire = !!target && aligned && game.player.energy > 4;
-    const strong = !!target && target.maxHealth > 70;
+    const strong = !!target && (target.maxHealth > 70 || game.player.energy === 0);
     input.fire2 = !!target && aligned && strong;
     if (game.player.ammo[game.player.secondary] === 0 && this.routeIn === 0.25) input.cycle = 1;
     if (this.tilt) this.steer(Math.atan2(a.x, a.z), Math.atan2(a.y, Math.hypot(a.x, a.z)), dt);
+    if (game.training?.beacons.length) input.moveX = input.moveY = input.moveZ = 0;
     if (this.thumbs) {
       input.moveY = 0;
       input.fire = false;

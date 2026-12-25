@@ -143,7 +143,7 @@ export class Minimap {
 /** What the map shows besides the tunnels: the objective, doors, keys and hunting enemies. */
 export function mapMarkers(game: Game): Marker[] {
   const out: Marker[] = [];
-  for (const d of game.doors.all) {
+  for (const d of game.training ? [] : game.doors.all) {
     if (!d.opening) out.push({ position: d.position, color: cssColor(DOOR_COLORS[d.kind]) });
   }
   for (const e of game.enemies) {

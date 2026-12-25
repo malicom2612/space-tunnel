@@ -56,6 +56,8 @@ export interface ScreenActions {
   settings(): void;
   back(): void;
   restart(): void;
+  /** From the menu into training, or from training into the mission. */
+  training(): void;
   /** Switch steering by tilt on or off. */
   tilt(): void;
 }
@@ -76,11 +78,13 @@ export class Screens {
   private readonly results = document.createElement('dl');
   private readonly play: HTMLButtonElement;
   private readonly restart: HTMLButtonElement;
+  private readonly training: HTMLButtonElement;
   private readonly tilt: HTMLButtonElement;
   private readonly note = document.createElement('p');
   private readonly menu = document.createElement('div');
   private readonly options = document.createElement('div');
   current: Screen = null;
+  private inTraining = false;
 
   constructor(parent: HTMLElement, panel: HTMLElement, actions: ScreenActions) {
     this.root.className = 'screen';
@@ -89,6 +93,7 @@ export class Screens {
     this.play.className = 'primary';
     this.restart = button('', () => actions.restart());
     this.results.className = 'results';
+    this.training = button('', () => actions.training());
     this.tilt = button('', () => actions.tilt());
     this.note.className = 'note';
     this.note.setAttribute('role', 'status');
@@ -96,6 +101,7 @@ export class Screens {
     const row = document.createElement('div');
     row.className = 'row';
     row.append(
+      this.training,
       this.tilt,
       button('Settings', () => actions.settings()),
     );
@@ -108,19 +114,35 @@ export class Screens {
     parent.appendChild(this.root);
   }
 
-  show(screen: Screen): void {
+  /** `training`: the game behind this screen is a practice flight. */
+  show(screen: Screen, training = this.inTraining): void {
+    this.inTraining = training;
     this.current = screen;
     this.root.hidden = screen === null;
     this.menu.hidden = screen === 'settings';
     this.options.hidden = screen !== 'settings';
     const titles = { start: 'Space Tunnel', pause: 'Paused', settings: 'Settings' };
-    this.title.textContent = screen === 'complete' ? 'You made it out' : titles[screen ?? 'start'];
+    this.title.textContent =
+      screen !== 'complete'
+        ? titles[screen ?? 'start']
+        : training
+          ? 'Training complete'
+          : 'You made it out';
     const done = screen === 'complete';
     this.results.hidden = !done;
     this.help.hidden = done;
     this.play.hidden = done;
     this.restart.hidden = !done && screen !== 'pause';
-    this.restart.textContent = done ? 'Fly again' : 'Restart level';
+    this.restart.textContent = training
+      ? done
+        ? 'Train again'
+        : 'Restart training'
+      : done
+        ? 'Fly again'
+        : 'Restart level';
+    this.training.textContent = training ? 'Start the mission' : 'Training';
+    // Leaving a mission halfway would lose it, so that is only offered before and after.
+    this.training.hidden = screen === 'pause' && !training;
     this.restart.classList.toggle('primary', done);
     this.play.textContent = screen === 'pause' ? 'Resume' : 'Launch';
     this.root.dataset.screen = screen ?? '';

@@ -1,5 +1,5 @@
 import type { InputState } from './inputState';
-import { steerRate, TiltCentre, upOnScreen, type Vec } from './tiltSteer';
+import { CLIMB_MAX, climbFrom, TiltCentre, turnFrom, upOnScreen, type Vec } from './tiltSteer';
 
 export interface TiltOptions {
   sensitivity: number;
@@ -140,11 +140,10 @@ export class TiltInput {
       const tilt = this.up && this.centre.measure(this.up, performance.now());
       if (!tilt) return;
       steering.active = true;
-      const turn = steerRate(tilt.side, tilt.back, o.sensitivity);
-      steering.yaw = turn.yaw * x;
-      steering.pitch = turn.pitch * y;
-      out.yaw = steering.yaw;
-      out.pitch = steering.pitch;
+      out.yaw = turnFrom(tilt.side, o.sensitivity) * x;
+      out.climb = climbFrom(tilt.back, o.sensitivity) * y;
+      steering.yaw = out.yaw;
+      steering.pitch = out.climb / CLIMB_MAX;
       return;
     }
     const gain = GAIN * o.sensitivity;

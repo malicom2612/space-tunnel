@@ -408,19 +408,12 @@ export function buildDrum(): HullMesh {
   return h;
 }
 
-/** Key card in a ring. */
-export function buildKey(): HullMesh {
-  const h = new HullMesh();
-  box(h, [0, 0, 0], [0.34, 0.5, 0.05], PLATE);
-  for (const z of [-0.07, 0.07]) {
-    box(h, [0, 0.12, z], [0.25, 0.26, 0.015], LIT, 1);
-    box(h, [0, -0.32, z], [0.25, 0.07, 0.015], LIT, 1);
-  }
-  const n = 20;
+/** Flat ring facing +z. */
+function hoop(h: HullMesh, n: number, inner: number, outer: number, thick: number): void {
   const cut = (i: number) => {
     const a = (i / n) * Math.PI * 2;
     const p = (r: number, z: number) => v(Math.cos(a) * r, Math.sin(a) * r, z);
-    return [p(0.86, -0.04), p(0.95, -0.04), p(0.95, 0.04), p(0.86, 0.04)];
+    return [p(inner, -thick), p(outer, -thick), p(outer, thick), p(inner, thick)];
   };
   for (let i = 0; i < n; i++) {
     const a = cut(i);
@@ -429,6 +422,32 @@ export function buildKey(): HullMesh {
       h.quad(a[k]!, b[k]!, b[(k + 1) % 4]!, a[(k + 1) % 4]!, LIT, 1);
     }
   }
+}
+
+/** Training ring to fly through, radius 1. */
+export function buildGate(): HullMesh {
+  const h = new HullMesh();
+  hoop(h, 32, 0.93, 1.02, 0.05);
+  return h;
+}
+
+/** Training light to look at. */
+export function buildBeacon(): HullMesh {
+  const h = new HullMesh();
+  ball(h, 0.45, LIT, 1);
+  hoop(h, 24, 0.86, 0.95, 0.04);
+  return h;
+}
+
+/** Key card in a ring. */
+export function buildKey(): HullMesh {
+  const h = new HullMesh();
+  box(h, [0, 0, 0], [0.34, 0.5, 0.05], PLATE);
+  for (const z of [-0.07, 0.07]) {
+    box(h, [0, 0.12, z], [0.25, 0.26, 0.015], LIT, 1);
+    box(h, [0, -0.32, z], [0.25, 0.07, 0.015], LIT, 1);
+  }
+  hoop(h, 20, 0.86, 0.95, 0.04);
   return h;
 }
 

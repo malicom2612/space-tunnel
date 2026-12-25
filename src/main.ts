@@ -4,12 +4,14 @@ import '@fontsource/oxanium/latin-700.css';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { AudioEngine } from './audio/engine';
 import { FixedStepper } from './core/loop';
-import { loadSettings, saveSettings, type Settings } from './core/settings';
+import { loadSettings, sanitizeSettings, saveSettings, type Settings } from './core/settings';
 import { InputManager } from './input/manager';
 import { View } from './render/view';
 import type { GameEvent } from './sim/events';
 import { Game, type GameOptions } from './sim/game';
 import { localAxis } from './sim/ship';
+import { LESSONS, Training } from './sim/training';
+import { lessonHint, lessonTitle } from './ui/trainingText';
 import { lockDownGestures, tryImmersive } from './ui/browser';
 import { FlightHud } from './ui/flightHud';
 import { StatsHud } from './ui/hud';
@@ -34,6 +36,12 @@ const flightHud = new FlightHud(ui, {
   pause: () => pause(),
   toggleView: () => toggleView(),
   cycleWeapon: () => input.state.cycle++,
+  skipLesson: () => game.training?.skip(game.enemies, game.events),
+  tiltSpeed: (step) => {
+    const tiltSensitivity = settings.touch.tiltSensitivity + step * 0.2;
+    change(sanitizeSettings({ ...settings, touch: { ...settings.touch, tiltSensitivity } }));
+    panel.set(settings);
+  },
   centreTilt: () => {
     input.tilt.reset();
     flightHud.toast('Tilt centred');
@@ -145,6 +153,7 @@ const screens = new Screens(ui, panel.element, {
   },
   back: () => screens.show(screenBeforeSettings),
   restart: () => restart(),
+  training: () => restart(!game.training || screens.current === 'start'),
   tilt: () => {
     const tilt = settings.touch.tilt === 'steer' ? 'off' : 'steer';
     change({ ...settings, touch: { ...settings.touch, tilt } });
@@ -193,16 +202,27 @@ function begin(): void {
 function pause(): void {
   if (!playing) return;
   setPlaying(false);
-  screens.show('pause');
+  screens.show('pause', game.training !== null);
   if (document.pointerLockElement) document.exitPointerLock();
 }
 
-function restart(): void {
-  game = new Game(level);
+function restart(training = game.training !== null): void {
+  game = new Game(level, 1, training ? new Training(level.arena) : null);
   view.reset();
   flightHud.reset();
   snapPose();
   play();
+}
+
+function currentLesson() {
+  const { training } = game;
+  if (!training) return null;
+  const { lesson, number, progress } = training;
+  return {
+    title: `${number}/${LESSONS.length} ${lessonTitle(lesson)} · ${progress[0]}/${progress[1]}`,
+    hint: lessonHint(lesson, input.mode, settings.touch),
+    tilt: input.mode === 'touch' && input.tilt.steers ? settings.touch.tiltSensitivity : null,
+  };
 }
 
 /** Seconds from finishing the level to the results. */
@@ -213,6 +233,16 @@ function finish(): void {
   setPlaying(false);
   const minutes = Math.floor(game.time / 60);
   const seconds = String(Math.floor(game.time % 60)).padStart(2, '0');
+  const { training } = game;
+  if (training) {
+    screens.setResults([
+      ['Time', `${minutes}:${seconds}`],
+      ['Lessons', `${LESSONS.length - training.skipped} of ${LESSONS.length}`],
+    ]);
+    screens.show('complete', true);
+    if (document.pointerLockElement) document.exitPointerLock();
+    return;
+  }
   const { shots } = game.player;
   const accuracy = shots > 0 ? Math.min(100, Math.round((game.projectiles.hits / shots) * 100)) : 0;
   screens.setResults([
@@ -221,7 +251,7 @@ function finish(): void {
     ['Accuracy', `${accuracy}%`],
     ['Ships lost', String(game.deaths)],
   ]);
-  screens.show('complete');
+  screens.show('complete', false);
   if (document.pointerLockElement) document.exitPointerLock();
 }
 
@@ -311,6 +341,7 @@ view.engine.runRenderLoop(() => {
   }
   view.render(pose, game, alpha, playing ? dt : 0);
   if (playing) {
+    flightHud.setLesson(currentLesson());
     flightHud.setTilt(input.mode === 'touch' && input.tilt.steers, input.tilt.steering);
     flightHud.update(dt, game, view.zone, (p) => view.project(p));
     const { orientation } = pose;
