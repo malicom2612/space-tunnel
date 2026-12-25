@@ -1,6 +1,12 @@
 # space-tunnel
 
-6DoF tunnel flight prototype (Stage 1: movement and controls), built with Vite, TypeScript and Babylon.js.
+6DoF tunnel shooter built with Vite, TypeScript and Babylon.js. Stage 2: one full level with enemies,
+weapons, keys, a boss and an escape.
+
+Fly from the maintenance corridor to the storage hall, find the red key in the foundry, go down the
+reactor shaft to the hangar, find the blue key on the control deck, destroy the Core Warden and follow
+the green arrows out before the countdown ends. Two side rooms hold extra ammo. Keys and doors are
+checkpoints.
 
 ## Run
 
@@ -15,7 +21,7 @@ Add `?debug` to the URL (or press the backquote key, or enable **Show FPS** in s
 
 ## Preview by link
 
-Every push to `main` or the Stage 1 branch is checked, built and published to GitHub Pages by
+Every push to `main` or the development branch is checked, built and published to GitHub Pages by
 `.github/workflows/pages.yml`: <https://malicom2612.github.io/space-tunnel/>
 
 One-time setup in the repository settings:
@@ -25,15 +31,17 @@ One-time setup in the repository settings:
 
 ## Controls
 
-| Action    | Desktop            | Touch                  | Gamepad (standard layout) |
-| --------- | ------------------ | ---------------------- | ------------------------- |
-| Move      | W A S D            | left joystick          | left stick                |
-| Up / down | Space / C          | UP / DOWN buttons      | RT / LT                   |
-| Look      | mouse (arrow keys) | drag on the right side | right stick               |
-| Roll      | Q / E              | ROLL buttons           | LB / RB                   |
-| Fire      | left click         | FIRE (drag also aims)  | A                         |
-| View      | V                  | View button            | Y                         |
-| Pause     | P / Esc            | Menu button            | Start                     |
+| Action      | Desktop            | Touch                  | Gamepad (standard layout) |
+| ----------- | ------------------ | ---------------------- | ------------------------- |
+| Move        | W A S D            | left joystick          | left stick                |
+| Up / down   | Space / C          | UP / DOWN buttons      | RT / LT                   |
+| Look        | mouse (arrow keys) | drag on the right side | right stick               |
+| Roll        | Q / E              | ROLL buttons           | LB / RB                   |
+| Laser       | left click         | FIRE (drag also aims)  | A                         |
+| Secondary   | right click / F    | AMMO (drag also aims)  | B                         |
+| Next weapon | wheel / R          | tap the weapon name    | X                         |
+| View        | V                  | View button            | Y                         |
+| Pause       | P / Esc            | Menu button            | Start                     |
 
 ## InputState
 
@@ -49,11 +57,30 @@ Every scheme writes this shape (`src/input/inputState.ts`); the simulation reads
     roll, // -1..1 turn rates: right, nose up, roll right
     lookYaw,
     lookPitch, // radians from mouse / touch drag since last step
-    fire);
-} // boolean
+    fire,
+    fire2, // booleans
+    cycle); // pending weapon changes
+}
 ```
 
-Flight feel constants are in `src/sim/tuning.ts`.
+## Balance
+
+| File                      | What                                                                   |
+| ------------------------- | ---------------------------------------------------------------------- |
+| `src/config/enemies.json` | health, speed, sight, range, fire rate, ram and retreat per enemy type |
+| `src/config/weapons.json` | damage, speed, splash, homing and spread of every shot, both sides     |
+| `src/config/player.json`  | health, energy, ammo, pickup sizes, escape time                        |
+| `src/config/boss.json`    | phases, weak points and attack order                                   |
+| `src/world/station.ts`    | the level: tunnels, rooms, doors, enemies and pickups                  |
+| `src/sim/tuning.ts`       | flight feel                                                            |
+
+`tests/bot.ts` plays the whole level through `InputState`; `npm test` fails when it cannot finish in
+5 to 13 minutes of game time.
+
+## Sound
+
+`src/audio` synthesises everything with WebAudio: positioned effects, and music whose layers follow how
+many enemies are hunting the player, the boss and the escape. Volumes are in the settings.
 
 ## Graphics
 
@@ -62,7 +89,7 @@ Everything is generated in code at start-up; there are no image or model files.
 - `src/render/surfaces.ts` paints the metal textures, `src/world/levelVisual.ts` builds the scenery and
   bakes the lighting, `src/render/shaders.ts` holds the materials, `src/render/fx.ts` the short-lived effects.
 - Zone colours, fog and lamps: `ZONES` in `src/world/path.ts`.
-- Collision uses its own simple geometry (`src/world/testLevel.ts`), so scenery never changes how it flies.
+- Collision uses its own simple geometry (`src/world/plan.ts`), so scenery never changes how it flies.
 
 **Settings → Graphics quality**: `high` adds bloom and full resolution, `medium` (phones) and `low` skip
 post-processing. `auto` picks one and steps down when the frame rate stays under 50 FPS.
@@ -83,7 +110,9 @@ npm run preview
 ```
 src/core    loop, seeded RNG, settings (no DOM rendering, no Babylon scene)
 src/input   InputState and the desktop / touch / gamepad schemes
-src/sim     ship physics, collision, projectiles (deterministic, testable)
+src/sim     ship, enemies, boss, weapons, doors, objectives (deterministic, testable)
+src/config  balance numbers (JSON)
+src/audio   sound effects and music
 src/world   procedural level geometry (plain data)
 src/render  Babylon scene, meshes, camera
 src/ui      HTML/CSS overlay: HUD, start screen, settings

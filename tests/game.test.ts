@@ -133,6 +133,17 @@ describe('escape', () => {
   });
 });
 
+it('ships push each other away instead of overlapping', () => {
+  const { ring } = level.arena;
+  goTo(at(ring, 0, 0, 10));
+  const position = at(ring, 0.4, 0, 10.4);
+  const e = new Enemy({ kind: 'gunner', position, normal: Vector3.Up() }, () => 0.5);
+  game.enemies.push(e);
+  run(1);
+  const gap = Vector3.Distance(e.position, game.ship.position);
+  expect(gap).toBeGreaterThan(e.radius + game.player.radius);
+});
+
 it('ten hunting enemies cost a small part of a frame', () => {
   const { ring } = level.arena;
   goTo(at(ring, 0, 0, 4));

@@ -178,6 +178,7 @@ export class Game {
       if (e.state === 'attack') hunting += e.kind === 'turret' ? 0.35 : 0.5;
       else if (e.state === 'search') hunting += 0.15;
     }
+    this.bump();
     if (this.boss.alive) hunting = 1;
     this.danger += (Math.min(1, hunting) - this.danger) * (1 - Math.exp(-dt * 0.9));
 
@@ -199,6 +200,23 @@ export class Game {
     this.reap();
     this.advance(dt);
     if (player.health <= 0 && this.deadFor === 0) this.die();
+  }
+
+  /** Ships cannot pass through each other. Only velocities change, so walls still hold. */
+  private bump(): void {
+    const { ship, player } = this;
+    if (player.health <= 0) return;
+    for (const e of this.enemies) {
+      const gap = ship.position.subtract(e.position);
+      const d = gap.length();
+      if (d >= player.radius + e.radius || d < 1e-3) continue;
+      gap.scaleInPlace(1 / d);
+      const apart = Vector3.Dot(ship.velocity.subtract(e.velocity), gap);
+      if (apart >= 5) continue;
+      const push = 5 - apart;
+      ship.velocity.addInPlace(gap.scale(e.mounted ? push : push / 2));
+      if (!e.mounted) e.velocity.subtractInPlace(gap.scale(push / 2));
+    }
   }
 
   private addChaser(position: Vector3): void {
