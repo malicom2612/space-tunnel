@@ -173,8 +173,12 @@ export class Game {
       if (this.deadFor > RESPAWN_DELAY) this.respawn();
     } else {
       const { assist } = options;
+      // The turn rate lasts until the next read of the controls; slow it for this step only.
+      const { yaw, pitch } = input;
       if (assist) this.assist.step(ship, input, this.lock, player.energy, assist, dt);
       stepShip(ship, input, options, level.walls, dt);
+      input.yaw = yaw;
+      input.pitch = pitch;
       this.updateLock(dt);
       if (player.step(input, this.lock, dt, assist && this.assist)) {
         for (const e of this.enemies) e.hear(ship.position, this.world);

@@ -1,5 +1,6 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { createInputState, type InputState } from '../src/input/inputState';
+import { steerRate } from '../src/input/tiltSteer';
 import { raycast } from '../src/sim/collision';
 import { detour } from '../src/sim/nav';
 import type { Game, GameOptions } from '../src/sim/game';
@@ -20,6 +21,8 @@ export class Bot {
     private readonly skill = { turn: 2.2, throttle: 0.65, error: 0.8 },
     /** Only what the simple touch controls offer: no vertical thrust and no fire button. */
     private readonly thumbs = false,
+    /** Turn only by tilting the phone, with a person's delay, speed and shaky hands. */
+    private readonly tilt = false,
   ) {}
 
   private visible(p: Vector3, radius: number): boolean {
@@ -29,6 +32,29 @@ export class Bot {
     return (
       d < 40 && raycast(level.walls, ship.position, to.scaleInPlace(1 / d), d - radius) === null
     );
+  }
+
+  private readonly seen: [number, number][] = [];
+  private side = 0;
+  private back = 0;
+
+  private steer(yaw: number, pitch: number, dt: number): void {
+    const { input, t } = this;
+    input.lookYaw = input.lookPitch = 0;
+    this.seen.push([yaw, pitch]);
+    const [x, y] = this.seen.length > 0.15 / dt ? this.seen.shift()! : [0, 0];
+    // Eases off early, as people do, because the ship keeps turning until the hand is back.
+    // Tilts at least until the ship reacts.
+    const wish = (error: number) =>
+      Math.abs(error) < 0.03 ? 0 : Math.max(-20, Math.min(20, Math.sign(error) * 3 + error * 28));
+    const move = (from: number, to: number) =>
+      from + Math.max(-90 * dt, Math.min(90 * dt, to - from));
+    this.side = move(this.side, wish(x));
+    this.back = move(this.back, wish(y));
+    const shake = (k: number) => Math.sin(t * k) + 0.5 * Math.sin(t * k * 2.7);
+    const turn = steerRate(this.side + shake(3.1), this.back + shake(2.3), 1);
+    input.yaw = turn.yaw;
+    input.pitch = turn.pitch;
   }
 
   private target(): Target | null {
@@ -108,6 +134,7 @@ export class Bot {
     const strong = !!target && target.maxHealth > 70;
     input.fire2 = !!target && aligned && strong;
     if (game.player.ammo[game.player.secondary] === 0 && this.routeIn === 0.25) input.cycle = 1;
+    if (this.tilt) this.steer(Math.atan2(a.x, a.z), Math.atan2(a.y, Math.hypot(a.x, a.z)), dt);
     if (this.thumbs) {
       input.moveY = 0;
       input.fire = false;

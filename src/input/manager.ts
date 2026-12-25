@@ -2,7 +2,7 @@ import { DesktopInput } from './desktop';
 import { mapGamepad } from './gamepadMapping';
 import { createInputState, type InputState } from './inputState';
 import { applyLookOptions, type InputMode, type LookOptions } from './options';
-import { TiltInput } from './tilt';
+import { TiltInput, type TiltMode } from './tilt';
 import { TouchInput, type TouchLayout } from './touch';
 
 export interface InputActions {
@@ -16,7 +16,7 @@ export interface InputActions {
 export type InputSettings = LookOptions & {
   scheme: 'auto' | InputMode;
   touch: TouchLayout & {
-    tilt: boolean;
+    tilt: TiltMode;
     tiltSensitivity: number;
     tiltInvertY: boolean;
     tiltInvertX: boolean;
@@ -126,11 +126,12 @@ export class InputManager {
     applyLookOptions(s, this.settings);
     // The phone has its own sensitivity and directions, apart from dragging.
     const { tilt, tiltSensitivity, tiltInvertX, tiltInvertY } = this.settings.touch;
-    if (tilt && this.current === 'touch') {
+    if (tilt !== 'off' && this.current === 'touch') {
       const options = { sensitivity: tiltSensitivity, invertX: tiltInvertX, invertY: tiltInvertY };
       this.tilt.read(s, options);
     } else {
       this.tilt.reset();
+      this.tilt.steering.active = false;
     }
     // Keep deltas from frames that ran no simulation step (high refresh screens).
     s.lookYaw += pendingYaw;

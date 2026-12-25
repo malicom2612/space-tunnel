@@ -7,6 +7,8 @@ import { localAxis, type Ship } from './ship';
 export interface AssistOptions {
   autoFire: boolean;
   aimAssist: boolean;
+  /** Help more: tilting a phone turns well but aims coarsely. */
+  strong?: boolean;
 }
 
 const FIRE_RANGE = 45;
@@ -17,6 +19,8 @@ const PULL = 1.8;
 const MAX_PULL = 0.55;
 /** Extra radians in which laser shots bend to the target. */
 const BEND = 0.045;
+/** How much more of all that with `strong`. */
+const STRONG = { cone: 1.5, pull: 2, bend: 1.8 };
 /** After the player looks away from a target, leave them alone for this long. */
 const LET_GO = 0.35;
 /** Automatic fire stops when dry and waits for a useful charge. */
@@ -42,7 +46,7 @@ export class Assist {
     input: InputState,
     lock: Target | null,
     energy: number,
-    { autoFire, aimAssist }: AssistOptions,
+    { autoFire, aimAssist, strong }: AssistOptions,
     dt: number,
   ): void {
     this.aim = null;
@@ -62,17 +66,25 @@ export class Assist {
     const off = Math.hypot(yaw, pitch);
     const size = Math.atan(lock.radius / distance);
 
-    if (off < size + (aimAssist ? BEND : 0)) {
+    const more = strong ? STRONG : { cone: 1, pull: 1, bend: 1 };
+    const cone = PULL_CONE * more.cone + size;
+    if (off < size + (aimAssist ? BEND * more.bend : 0)) {
       if (aimAssist) this.aim = lead;
       this.fire = autoFire && !this.recharging && distance < FIRE_RANGE;
     }
-    if (!aimAssist || off > PULL_CONE + size) return;
-    if (input.lookYaw * yaw + input.lookPitch * pitch < 0 && off > size) this.letGo = LET_GO;
-    const near = 1 - off / (PULL_CONE + size);
+    if (!aimAssist || off > cone) return;
+    // A phone is never held perfectly level, so only a clear tilt counts as looking away.
+    const tilting = Math.hypot(input.yaw, input.pitch) > 0.3;
+    const x = input.lookYaw + (tilting ? input.yaw * dt : 0);
+    const y = input.lookPitch + (tilting ? input.pitch * dt : 0);
+    if (x * yaw + y * pitch < 0 && off > size) this.letGo = LET_GO;
+    const near = 1 - off / cone;
     if (this.letGo === 0) {
       input.lookYaw *= 1 - 0.45 * near;
       input.lookPitch *= 1 - 0.45 * near;
-      const pull = Math.min(PULL, MAX_PULL / Math.max(off, 1e-3)) * dt;
+      input.yaw *= 1 - 0.45 * near;
+      input.pitch *= 1 - 0.45 * near;
+      const pull = Math.min(PULL, MAX_PULL / Math.max(off, 1e-3)) * more.pull * dt;
       input.lookYaw += yaw * pull;
       input.lookPitch += pitch * pull;
     }

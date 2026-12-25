@@ -34,6 +34,10 @@ const flightHud = new FlightHud(ui, {
   pause: () => pause(),
   toggleView: () => toggleView(),
   cycleWeapon: () => input.state.cycle++,
+  centreTilt: () => {
+    input.tilt.reset();
+    flightHud.toast('Tilt centred');
+  },
 });
 const hud = flightHud.root;
 const minimap = new Minimap(hud, level);
@@ -81,36 +85,52 @@ function change(next: Settings): void {
 }
 
 const TILT_NOTES = {
-  on: '',
+  closed: 'No tilt this time: the motion sensor was not allowed. Dragging still works.',
   denied: 'Tilt is off: the browser did not allow the motion sensor. Dragging still works.',
   missing: 'Tilt is off: no motion sensor found. Dragging still works.',
 };
-/** Call from a tap; iOS asks for permission, again after every reload. */
+/** Call from a tap; the browser may ask for permission, iOS after every reload. */
 async function updateTilt(): Promise<void> {
-  if (!settings.touch.tilt) {
-    input.tilt.disable();
+  const mode = settings.touch.tilt;
+  if (mode === 'off') {
+    input.tilt.stop();
     screens.setNote('');
     return;
   }
-  const status = await input.tilt.enable();
-  if (!settings.touch.tilt) return input.tilt.disable();
-  screens.setNote(TILT_NOTES[status]);
-  if (status === 'on') return;
-  change({ ...settings, touch: { ...settings.touch, tilt: false } });
-  panel.set(settings);
-  screens.setNote(TILT_NOTES[status]);
-  if (playing) flightHud.toast(TILT_NOTES[status], 4);
+  const answer = await input.tilt.ask(mode);
+  if (settings.touch.tilt !== mode) return;
+  if (answer === 'ok') {
+    // Listening is enough to go on; a missing sensor is noticed a little later.
+    void input.tilt.start(mode).then((works) => {
+      if (!works) tiltFailed('missing');
+    });
+    screens.setNote('');
+  } else {
+    tiltFailed(answer);
+  }
+}
+
+function tiltFailed(why: keyof typeof TILT_NOTES): void {
+  // A question that was only closed is asked again at the next launch.
+  if (why === 'closed') {
+    input.tilt.stop();
+  } else {
+    change({ ...settings, touch: { ...settings.touch, tilt: 'off' } });
+    panel.set(settings);
+  }
+  screens.setNote(TILT_NOTES[why]);
+  if (playing || starting) flightHud.toast(TILT_NOTES[why], 5);
 }
 
 /** What the simulation needs to know, given how the player is steering right now. */
 function gameOptions(): GameOptions {
-  const { autoFire, aimAssist } = settings.touch;
+  const { autoFire, aimAssist, tilt } = settings.touch;
   const simple = input.mode === 'touch' && settings.touch.simple;
   return {
     // Simple controls have no roll buttons, so the ship must level itself.
     autoLevel: settings.autoLevel || simple,
     autoLevelStrength: settings.autoLevelStrength,
-    assist: simple ? { autoFire, aimAssist } : undefined,
+    assist: simple ? { autoFire, aimAssist, strong: tilt === 'steer' } : undefined,
     easy: settings.difficulty === 'auto' ? simple : settings.difficulty === 'easy',
   };
 }
@@ -126,7 +146,8 @@ const screens = new Screens(ui, panel.element, {
   back: () => screens.show(screenBeforeSettings),
   restart: () => restart(),
   tilt: () => {
-    change({ ...settings, touch: { ...settings.touch, tilt: !settings.touch.tilt } });
+    const tilt = settings.touch.tilt === 'steer' ? 'off' : 'steer';
+    change({ ...settings, touch: { ...settings.touch, tilt } });
     panel.set(settings);
   },
 });
@@ -144,12 +165,29 @@ function setPlaying(value: boolean): void {
 function play(): void {
   if (portrait.matches || contextLost) return;
   audio.unlock();
-  if (settings.touch.tilt && input.mode === 'touch') void updateTilt();
-  screens.show(null);
-  setPlaying(true);
+  if (settings.touch.tilt !== 'off' && input.mode === 'touch') {
+    // Everything here needs the tap itself. Then wait, so the fight does not start behind a
+    // permission question.
+    if (starting) return;
+    starting = true;
+    const tilt = updateTilt();
+    void tryImmersive();
+    void tilt.finally(() => {
+      starting = false;
+      if (!portrait.matches && !contextLost) begin();
+    });
+    return;
+  }
+  begin();
   // Pointer lock first: both calls need the same click.
   if (input.mode === 'desktop') input.desktop.lock();
   void tryImmersive();
+}
+
+let starting = false;
+function begin(): void {
+  screens.show(null);
+  setPlaying(true);
 }
 
 function pause(): void {
@@ -273,6 +311,7 @@ view.engine.runRenderLoop(() => {
   }
   view.render(pose, game, alpha, playing ? dt : 0);
   if (playing) {
+    flightHud.setTilt(input.mode === 'touch' && input.tilt.steers, input.tilt.steering);
     flightHud.update(dt, game, view.zone, (p) => view.project(p));
     const { orientation } = pose;
     audio.update(

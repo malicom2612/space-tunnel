@@ -32,6 +32,8 @@ export interface HudActions {
   pause(): void;
   toggleView(): void;
   cycleWeapon(): void;
+  /** Take the way the phone is held now as straight ahead. */
+  centreTilt(): void;
 }
 
 /** Sight, bars, ammo, keys, objective, warnings: everything drawn over the game. */
@@ -69,6 +71,7 @@ export class FlightHud {
 <div class="topbar">
   <button type="button" aria-label="Pause">${ICONS.pause}</button>
   <button type="button" aria-label="Change view">${ICONS.view}</button>
+  <button type="button" aria-label="Centre tilt" data-el="centre" hidden>${ICONS.centre}</button>
 </div>
 <div class="mission">
   <div class="countdown" data-el="countdown" hidden></div>
@@ -85,6 +88,7 @@ export class FlightHud {
     <g class="ticks"><path d="M0 -9v-6"/><path d="M0 9v6"/><path d="M-9 0h-6"/><path d="M9 0h6"/></g>
     <g class="hit"><path d="M-12 -12l5 5M12 -12l-5 5M-12 12l5 -5M12 12l-5 -5"/></g>
     <circle r="1.4"/>
+    <circle class="tilt" r="4.5" data-el="tilt" hidden/>
     <path class="hurt" d="M-34 -62A71 71 0 0 1 34 -62"/>
   </svg>
 </div>
@@ -93,10 +97,11 @@ export class FlightHud {
     for (const el of this.root.querySelectorAll<HTMLElement>('[data-el]')) {
       this.el[el.dataset.el!] = el;
     }
-    const [weapon, pause, view] = this.root.querySelectorAll('button');
+    const [weapon, pause, view, centre] = this.root.querySelectorAll('button');
     weapon!.addEventListener('click', actions.cycleWeapon);
     pause!.addEventListener('click', actions.pause);
     view!.addEventListener('click', actions.toggleView);
+    centre!.addEventListener('click', actions.centreTilt);
   }
 
   private write(
@@ -164,6 +169,15 @@ export class FlightHud {
       default:
         break;
     }
+  }
+
+  /** A dot beside the sight shows how hard the phone is turning the ship. */
+  setTilt(on: boolean, { active, yaw, pitch }: { active: boolean; yaw: number; pitch: number }) {
+    this.show('centre', on);
+    this.show('tilt', active);
+    if (!active) return;
+    const at = `translate(${(yaw * 34).toFixed(1)}px, ${(-pitch * 34).toFixed(1)}px)`;
+    this.write('tilt.at', at, (el, v) => (el.style.transform = v));
   }
 
   toast(text: string, seconds = 1.6): void {

@@ -49,11 +49,14 @@ one AMMO button:
 - The left thumb moves. Pull it past the arrow above the stick and let go to keep flying forward.
 - The right thumb aims, and a quick swipe turns further. Up and down is looking there and flying.
 - The laser fires by itself on target, the sight is drawn in near enemies and the ship levels itself.
-- **Aim by tilting** (off by default, button on the start screen) adds fine aim from the motion sensor.
+- **Tilt steering** (on by default, button on the start screen): lower the right side of the phone to turn
+  right, tip the top away to look down, and hold it there to keep turning. About 15 degrees is full speed.
+  The grip at launch is the centre; the third button at the top sets it again. Dragging still works.
+  iOS and recent Chrome ask for permission first. The setting `aim` uses small movements for fine aim only.
 - Difficulty `auto` is easy with these controls; the numbers are under `easy` in `src/config/player.json`.
 
 Each part has its own switch in the settings. Code: `src/input/touchFeel.ts`, `src/input/tilt.ts`,
-`src/sim/assist.ts`.
+`src/input/tiltSteer.ts`, `src/sim/assist.ts`.
 
 ## InputState
 

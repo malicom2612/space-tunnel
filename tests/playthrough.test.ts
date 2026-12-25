@@ -29,3 +29,11 @@ it.each([1, 2, 3])('two thumbs are enough with the simple touch controls (seed %
   expect(run.finished).toBe(true);
   expect(run.minutes).toBeLessThan(13);
 });
+
+it.each([1, 2])('tilting the phone is enough to turn (seed %i)', (seed) => {
+  const game = new Game(buildStation(), seed);
+  const extra = { easy: true, assist: { autoFire: true, aimAssist: true, strong: true } };
+  const run = play(game, new Bot(game, undefined, true, true), 20, extra);
+  expect(run.finished).toBe(true);
+  expect(run.minutes).toBeLessThan(13);
+});

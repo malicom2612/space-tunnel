@@ -27,7 +27,12 @@ const FIELDS: Field[] = [
   { path: 'touch.simple', label: 'Simple touch controls', type: 'toggle' },
   { path: 'touch.autoFire', label: 'Touch: automatic fire', type: 'toggle' },
   { path: 'touch.aimAssist', label: 'Touch: aim assist', type: 'toggle' },
-  { path: 'touch.tilt', label: 'Aim by tilting the phone', type: 'toggle' },
+  {
+    path: 'touch.tilt',
+    label: 'Tilting the phone',
+    type: 'select',
+    options: ['steer', 'aim', 'off'],
+  },
   {
     path: 'touch.tiltSensitivity',
     label: 'Tilt sensitivity',

@@ -4,6 +4,9 @@ const svg = (body: string) =>
 export const ICONS = {
   pause: svg('<path d="M8 5v14M16 5v14"/>'),
   view: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.2"/>'),
+  centre: svg(
+    '<rect x="4" y="7.5" width="16" height="9" rx="2"/><path d="M12 2.5v2M12 19.5v2M10.5 12h3"/>',
+  ),
   up: svg('<path d="M5 14l7-7 7 7M12 7v12"/>'),
   down: svg('<path d="M5 10l7 7 7-7M12 17V5"/>'),
   rollLeft: svg('<path d="M4 5v5h5M4.6 10A8 8 0 1 1 5 16"/>'),

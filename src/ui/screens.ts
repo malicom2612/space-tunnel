@@ -37,12 +37,16 @@ const SIMPLE_TOUCH: [string, string][] = [
   ['On target', 'The laser fires by itself'],
   ['Ammo', 'Missiles'],
 ];
+const TILT: [string, string] = [
+  'Tilt the phone',
+  'Turn. Hold it level to stop. Dragging works too',
+];
 const MANUAL_FIRE: [string, string] = ['Fire', 'Laser. Drag it to aim too'];
 
 export interface TouchHelp {
   simple: boolean;
   autoFire: boolean;
-  tilt: boolean;
+  tilt: 'steer' | 'aim' | 'off';
 }
 
 export type Screen = 'start' | 'pause' | 'settings' | 'complete' | null;
@@ -52,7 +56,7 @@ export interface ScreenActions {
   settings(): void;
   back(): void;
   restart(): void;
-  /** Switch aiming by tilt on or off. */
+  /** Switch steering by tilt on or off. */
   tilt(): void;
 }
 
@@ -128,13 +132,16 @@ export class Screens {
   }
 
   setMode(mode: InputMode, touch: TouchHelp): void {
+    const rows = SIMPLE_TOUCH.map((row) =>
+      row[0] === 'Right thumb' && touch.tilt === 'steer' ? TILT : row,
+    );
     const simple = touch.autoFire
-      ? SIMPLE_TOUCH
-      : SIMPLE_TOUCH.map((row) => (row[0] === 'On target' ? MANUAL_FIRE : row));
+      ? rows
+      : rows.map((row) => (row[0] === 'On target' ? MANUAL_FIRE : row));
     this.fill(this.help, mode === 'touch' && touch.simple ? simple : HELP[mode]);
     this.tilt.hidden = mode !== 'touch';
-    this.tilt.textContent = `Aim by tilting: ${touch.tilt ? 'on' : 'off'}`;
-    this.tilt.setAttribute('aria-pressed', String(touch.tilt));
+    this.tilt.textContent = `Tilt steering: ${touch.tilt === 'steer' ? 'on' : 'off'}`;
+    this.tilt.setAttribute('aria-pressed', String(touch.tilt === 'steer'));
   }
 
   /** A short explanation under the title; empty hides it. */

@@ -2,6 +2,7 @@ export type Scheme = 'auto' | 'desktop' | 'touch' | 'gamepad';
 
 export type QualityChoice = 'auto' | 'low' | 'medium' | 'high';
 
+export type TiltMode = 'steer' | 'aim' | 'off';
 export type Difficulty = 'auto' | 'easy' | 'normal';
 
 export interface Settings {
@@ -19,8 +20,8 @@ export interface Settings {
     simple: boolean;
     autoFire: boolean;
     aimAssist: boolean;
-    /** Fine aim by turning the phone. */
-    tilt: boolean;
+    /** steer = hold tilted to turn, aim = small movements fine-tune the sight. */
+    tilt: TiltMode;
     tiltSensitivity: number;
     tiltInvertY: boolean;
     tiltInvertX: boolean;
@@ -50,7 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
     simple: true,
     autoFire: true,
     aimAssist: true,
-    tilt: false,
+    tilt: 'steer',
     tiltSensitivity: 1,
     tiltInvertY: false,
     tiltInvertX: false,
@@ -86,6 +87,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   const num = (v: unknown, fallback: number, { min, max }: { min: number; max: number }) =>
     typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
   const schemes: Scheme[] = ['auto', 'desktop', 'touch', 'gamepad'];
+  const tilts: TiltMode[] = ['steer', 'aim', 'off'];
   const difficulties: Difficulty[] = ['auto', 'easy', 'normal'];
   const qualities: QualityChoice[] = ['auto', 'low', 'medium', 'high'];
   return {
@@ -102,7 +104,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       simple: bool(t.simple, d.touch.simple),
       autoFire: bool(t.autoFire, d.touch.autoFire),
       aimAssist: bool(t.aimAssist, d.touch.aimAssist),
-      tilt: bool(t.tilt, d.touch.tilt),
+      tilt: tilts.includes(t.tilt as TiltMode) ? (t.tilt as TiltMode) : d.touch.tilt,
       tiltSensitivity: num(t.tiltSensitivity, d.touch.tiltSensitivity, LIMITS.tiltSensitivity),
       tiltInvertY: bool(t.tiltInvertY, d.touch.tiltInvertY),
       tiltInvertX: bool(t.tiltInvertX, d.touch.tiltInvertX),

@@ -394,6 +394,15 @@ dd {
   fill: #fff;
   stroke: none;
 }
+.sight .tilt {
+  fill: none;
+  stroke: #7dffb0;
+  stroke-width: 2;
+}
+.sight .tilt[hidden],
+.topbar [hidden] {
+  display: none;
+}
 .sight .arc {
   stroke-width: 3;
   opacity: 0.18;
