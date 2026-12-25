@@ -1,5 +1,5 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { raycastHit, type Triangle } from './collision';
+import { raycastHit, type Walls } from './collision';
 import { localAxis, type Ship } from './ship';
 import { TUNING } from './tuning';
 
@@ -23,7 +23,7 @@ export class Bolts {
   /** Hits since the view last took them (it empties this list). */
   readonly impacts: Impact[] = [];
 
-  step(ship: Ship, fire: boolean, walls: readonly Triangle[], dt: number): void {
+  step(ship: Ship, fire: boolean, walls: Walls, dt: number): void {
     this.cooldown = Math.max(0, this.cooldown - dt);
     for (let i = this.active.length - 1; i >= 0; i--) {
       const bolt = this.active[i]!;

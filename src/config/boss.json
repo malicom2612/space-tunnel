@@ -1,0 +1,36 @@
+{
+  "name": "Core Warden",
+  "radius": 4.2,
+  "phases": [
+    {
+      "hint": "Destroy the glowing shoulder vents",
+      "weak": ["ventLeft", "ventRight"],
+      "attacks": ["volley", "sweep"],
+      "pause": 1.5,
+      "speed": 3.5,
+      "turnRate": 0.9
+    },
+    {
+      "hint": "Its generator is on the back: fly around it",
+      "weak": ["generator"],
+      "attacks": ["missiles", "volley", "drones", "sweep"],
+      "pause": 1.6,
+      "speed": 3,
+      "turnRate": 0.55
+    },
+    {
+      "hint": "Shoot the core while it is open",
+      "weak": ["core"],
+      "attacks": ["nova", "charge", "volley"],
+      "pause": 1.1,
+      "speed": 5,
+      "turnRate": 1.2
+    }
+  ],
+  "weakPoints": {
+    "ventLeft": { "offset": [-3.7, 2.3, 0.3], "radius": 1.25, "health": 300 },
+    "ventRight": { "offset": [3.7, 2.3, 0.3], "radius": 1.25, "health": 300 },
+    "generator": { "offset": [0, 0.8, -3.7], "radius": 1.5, "health": 420 },
+    "core": { "offset": [0, 0.2, 3.7], "radius": 1.35, "health": 600 }
+  }
+}

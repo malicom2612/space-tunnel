@@ -1,0 +1,10 @@
+{
+  "health": 100,
+  "energy": 100,
+  "energyRegen": 11,
+  "energyDelay": 0.35,
+  "ammo": { "homing": 4, "rocket": 6, "scatter": 10 },
+  "ammoMax": { "homing": 12, "rocket": 20, "scatter": 40 },
+  "pickups": { "health": 35, "energy": 60, "homing": 4, "rockets": 6, "scatter": 10 },
+  "escapeSeconds": 42
+}

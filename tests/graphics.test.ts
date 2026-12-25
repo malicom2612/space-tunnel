@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { QualityGovernor } from '../src/render/quality';
 import { buildSurfaces, LAYER_COUNT } from '../src/render/surfaces';
 import { buildLevelVisual } from '../src/world/levelVisual';
-import { buildTestLevel } from '../src/world/testLevel';
+import { buildStation } from '../src/world/station';
 
 describe('quality governor', () => {
   const run = (g: QualityGovernor, fps: number, seconds: number) => {
@@ -39,16 +39,19 @@ describe('surface textures', () => {
 });
 
 describe('level visual', () => {
-  const { surface, neon, lights } = buildLevelVisual(buildTestLevel());
+  const { chunks, lights } = buildLevelVisual(buildStation());
 
   it('is lit everywhere with finite values', () => {
     expect(lights.length).toBeGreaterThan(50);
-    expect(surface.light.every((v) => Number.isFinite(v) && v > 0)).toBe(true);
-    expect(surface.direction.every(Number.isFinite)).toBe(true);
-    expect(neon.positions.every(Number.isFinite)).toBe(true);
+    for (const { surface, neon } of chunks) {
+      expect(surface.light.every((v) => Number.isFinite(v) && v > 0)).toBe(true);
+      expect(surface.direction.every(Number.isFinite)).toBe(true);
+      expect(neon.positions.every(Number.isFinite)).toBe(true);
+    }
   });
 
-  it('stays inside the phone triangle budget', () => {
-    expect(surface.indices.length / 3 + neon.along.length / 3).toBeLessThan(100_000);
+  it('keeps chunks small enough to skip the far ones', () => {
+    const size = chunks.map((c) => (c.surface.indices.length + c.neon.along.length) / 3);
+    expect(Math.max(...size)).toBeLessThan(15_000);
   });
 });

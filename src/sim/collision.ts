@@ -20,6 +20,71 @@ export function makeTriangle(a: Vector3, b: Vector3, c: Vector3): Triangle | nul
   return { a, b, c, n: n.scaleInPlace(1 / len), min, max };
 }
 
+/** A plain list (tests, small scenes) or an indexed one (real levels). */
+export type Walls = readonly Triangle[] | TriangleGrid;
+
+const CELL = 6;
+const key = (x: number, y: number, z: number) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512);
+
+/** Spatial index, so cost depends on what is nearby and not on level size. */
+export class TriangleGrid {
+  private readonly cells = new Map<number, number[]>();
+  private readonly seen: Uint32Array;
+  private stamp = 0;
+  private readonly found: Triangle[] = [];
+  /** Moving obstacles such as closed doors; always tested. */
+  extra: readonly Triangle[] = [];
+
+  constructor(readonly triangles: readonly Triangle[]) {
+    this.seen = new Uint32Array(triangles.length);
+    triangles.forEach((t, index) => {
+      this.visit(t.min.x, t.min.y, t.min.z, t.max.x, t.max.y, t.max.z, (k) => {
+        const cell = this.cells.get(k);
+        if (cell) cell.push(index);
+        else this.cells.set(k, [index]);
+      });
+    });
+  }
+
+  private visit(
+    x0: number,
+    y0: number,
+    z0: number,
+    x1: number,
+    y1: number,
+    z1: number,
+    fn: (key: number) => void,
+  ): void {
+    for (let x = Math.floor(x0 / CELL); x <= Math.floor(x1 / CELL); x++) {
+      for (let y = Math.floor(y0 / CELL); y <= Math.floor(y1 / CELL); y++) {
+        for (let z = Math.floor(z0 / CELL); z <= Math.floor(z1 / CELL); z++) fn(key(x, y, z));
+      }
+    }
+  }
+
+  /** Triangles that may touch the box. The array is reused by the next call. */
+  query(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Triangle[] {
+    const { found, seen } = this;
+    found.length = 0;
+    const stamp = ++this.stamp;
+    this.visit(x0, y0, z0, x1, y1, z1, (k) => {
+      const cell = this.cells.get(k);
+      if (!cell) return;
+      for (const i of cell) {
+        if (seen[i] === stamp) continue;
+        seen[i] = stamp;
+        found.push(this.triangles[i]!);
+      }
+    });
+    for (const t of this.extra) {
+      if (t.min.x > x1 || t.max.x < x0 || t.min.y > y1) continue;
+      if (t.max.y < y0 || t.min.z > z1 || t.max.z < z0) continue;
+      found.push(t);
+    }
+    return found;
+  }
+}
+
 /** Closest point on a triangle (Ericson, Real-Time Collision Detection 5.1.5). */
 export function closestPoint(p: Vector3, t: Triangle): Vector3 {
   const { a, b, c } = t;
@@ -70,24 +135,56 @@ export interface RayHit {
 
 /** Distance along the ray to the first front face, or null. `dir` must be unit length. */
 export function raycast(
-  triangles: readonly Triangle[],
+  walls: Walls,
   origin: Vector3,
   dir: Vector3,
   maxDist: number,
 ): number | null {
-  return raycastHit(triangles, origin, dir, maxDist)?.distance ?? null;
+  return raycastHit(walls, origin, dir, maxDist)?.distance ?? null;
 }
 
 export function raycastHit(
-  triangles: readonly Triangle[],
+  walls: Walls,
   origin: Vector3,
   dir: Vector3,
   maxDist: number,
 ): RayHit | null {
+  if (!(walls instanceof TriangleGrid)) return rayList(walls, origin, dir, 0, maxDist);
+  // Walk the ray cell by cell and stop at the first piece that hits something.
+  for (let from = 0; from < maxDist; from += CELL) {
+    const to = Math.min(maxDist, from + CELL);
+    const ax = origin.x + dir.x * from;
+    const ay = origin.y + dir.y * from;
+    const az = origin.z + dir.z * from;
+    const bx = origin.x + dir.x * to;
+    const by = origin.y + dir.y * to;
+    const bz = origin.z + dir.z * to;
+    const near = walls.query(
+      Math.min(ax, bx),
+      Math.min(ay, by),
+      Math.min(az, bz),
+      Math.max(ax, bx),
+      Math.max(ay, by),
+      Math.max(az, bz),
+    );
+    const hit = rayList(near, origin, dir, from, to);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function rayList(
+  triangles: readonly Triangle[],
+  origin: Vector3,
+  dir: Vector3,
+  minDist: number,
+  maxDist: number,
+): RayHit | null {
   let best: RayHit | null = null;
+  const start = origin.add(dir.scale(minDist));
   const end = origin.add(dir.scale(maxDist));
-  const lo = Vector3.Minimize(origin, end);
-  const hi = Vector3.Maximize(origin, end);
+  const lo = Vector3.Minimize(start, end);
+  const hi = Vector3.Maximize(start, end);
   for (const t of triangles) {
     if (!overlaps(t, lo.x, lo.y, lo.z, hi.x, hi.y, hi.z)) continue;
     if (Vector3.Dot(dir, t.n) >= 0) continue;
@@ -147,7 +244,7 @@ function resolve(triangles: readonly Triangle[], pos: Vector3, vel: Vector3, rad
 
 /** Move a sphere by vel*dt, sliding along walls. Mutates `pos` and `vel`. */
 export function moveSphere(
-  triangles: readonly Triangle[],
+  walls: Walls,
   pos: Vector3,
   vel: Vector3,
   radius: number,
@@ -156,6 +253,11 @@ export function moveSphere(
   const steps = Math.max(1, Math.ceil((vel.length() * dt) / (radius * 0.25)));
   for (let i = 0; i < steps; i++) {
     pos.addInPlace(vel.scale(dt / steps));
-    resolve(triangles, pos, vel, radius);
+    const r = radius * 1.5;
+    const near =
+      walls instanceof TriangleGrid
+        ? walls.query(pos.x - r, pos.y - r, pos.z - r, pos.x + r, pos.y + r, pos.z + r)
+        : walls;
+    resolve(near, pos, vel, radius);
   }
 }

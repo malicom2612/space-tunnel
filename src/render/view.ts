@@ -3,6 +3,7 @@ import { Engine } from '@babylonjs/core/Engines/engine';
 import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation';
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
+import type { BoundingSphere } from '@babylonjs/core/Culling/boundingSphere';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
@@ -12,7 +13,7 @@ import { localAxis, type Ship } from '../sim/ship';
 import { TUNING } from '../sim/tuning';
 import { buildLevelVisual } from '../world/levelVisual';
 import type { Zone } from '../world/path';
-import type { Level } from '../world/testLevel';
+import type { Level } from '../world/station';
 import { Dust } from './dust';
 import { Fx, type Flame } from './fx';
 import type { HullMesh } from './hull';
@@ -24,6 +25,9 @@ import { buildSurfaces } from './surfaces';
 
 const BASE_FOV = 0.9;
 const FOG_DENSITY = 0.016;
+
+/** Beyond this the fog hides everything. */
+const DRAW_DISTANCE = 110;
 
 export type QualitySetting = 'auto' | Quality;
 
@@ -44,6 +48,7 @@ export class View {
   private readonly hull: ShaderMaterial;
   private readonly shipMesh: Mesh;
   private readonly cockpit: Mesh;
+  private readonly chunks: { meshes: Mesh[]; sphere: BoundingSphere }[];
   private readonly fans: { mesh: Mesh; facing: Quaternion }[];
   private readonly fx: Fx;
   private readonly dust: Dust;
@@ -100,14 +105,19 @@ export class View {
     const space = this.materials.create('space', { attributes: ['position'] });
 
     const visual = buildLevelVisual(level);
-    for (const mesh of [
-      surfaceMesh(this.scene, this.surface, visual.surface),
-      glowMesh(this.scene, 'neon', this.neon, visual.neon),
-      glowMesh(this.scene, 'halo', this.halo, visual.halo),
-      makeMesh(this.scene, 'windows', space, { position: [visual.windows.positions, 3] }),
-    ]) {
-      mesh.freezeWorldMatrix();
-    }
+    this.chunks = visual.chunks.map((chunk) => {
+      const meshes = [
+        surfaceMesh(this.scene, this.surface, chunk.surface),
+        glowMesh(this.scene, 'neon', this.neon, chunk.neon),
+        glowMesh(this.scene, 'halo', this.halo, chunk.halo),
+      ];
+      if (chunk.windows.positions.length > 0) {
+        const channels = { position: [chunk.windows.positions, 3] as [number[], number] };
+        meshes.push(makeMesh(this.scene, 'windows', space, channels));
+      }
+      for (const mesh of meshes) mesh.freezeWorldMatrix();
+      return { meshes, sphere: meshes[0]!.getBoundingInfo().boundingSphere };
+    });
 
     this.fans = visual.fans.map((fan) => {
       const mesh = this.moving('fan', buildFan());
@@ -171,7 +181,7 @@ export class View {
       const offset = localAxis(pose.orientation, 0, 1.15, -3.8);
       const length = offset.length();
       const dir = offset.scale(1 / length);
-      const hit = raycast(this.level.triangles, pose.position, dir, length + 0.3);
+      const hit = raycast(this.level.walls, pose.position, dir, length + 0.3);
       const reach = hit === null ? length : Math.max(0, hit - 0.3);
       camera.position.addInPlace(dir.scale(reach));
     } else {
@@ -189,6 +199,11 @@ export class View {
     this.fx.update(dt, camera.position, right, up, bolts.active, flames);
     this.dust.update(ship.velocity, this.accent);
 
+    for (const { meshes, sphere } of this.chunks) {
+      const near =
+        Vector3.Distance(sphere.centerWorld, camera.position) < DRAW_DISTANCE + sphere.radiusWorld;
+      for (const mesh of meshes) mesh.setEnabled(near);
+    }
     this.updateZone(pose.position, dt);
     this.materials.update(camera.position, this.fog, FOG_DENSITY, !!this.post);
     this.surface.setVector3('lampPos', pose.position);

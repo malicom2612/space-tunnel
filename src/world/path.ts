@@ -2,6 +2,9 @@ import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 export type Rgb = readonly [number, number, number];
 
+/** What decorates the plain corridors of a zone. */
+export type ZoneStyle = 'pipes' | 'coolant' | 'reactor' | 'plain';
+
 /** Look of one stretch of the level. Colours are linear light. */
 export interface Zone {
   /** Shown on the HUD when entering. */
@@ -12,21 +15,41 @@ export interface Zone {
   fog: Rgb;
   /** Neutral work lamps between the neon frames. */
   lamp: Rgb;
+  style: ZoneStyle;
+  /** Show space through the walls. */
+  windows: boolean;
 }
 
-const zone = (name: string, accent: Rgb, fog: Rgb, lamp: Rgb): Zone => ({
+const zone = (
+  name: string,
+  accent: Rgb,
+  lamp: Rgb,
+  style: ZoneStyle = 'plain',
+  windows = false,
+): Zone => ({
   name,
   accent,
-  fog,
+  fog: accent.map((v) => 0.003 + v * 0.024) as unknown as Rgb,
   lamp,
+  style,
+  windows,
 });
 
+const COOL: Rgb = [0.75, 0.9, 1];
+const WARM: Rgb = [1, 0.8, 0.55];
+
 export const ZONES = {
-  maintenance: zone('Maintenance corridor', [0.05, 0.75, 1], [0.004, 0.02, 0.032], [0.75, 0.9, 1]),
-  coolant: zone('Coolant ring', [1, 0.08, 0.6], [0.028, 0.005, 0.028], [0.85, 0.75, 1]),
-  reactor: zone('Reactor shaft', [1, 0.55, 0.05], [0.036, 0.016, 0.004], [1, 0.8, 0.55]),
-  hangar: zone('Hangar', [0.12, 1, 0.4], [0.006, 0.024, 0.018], [0.85, 0.95, 1]),
-  gate: zone('Exit gate', [0.05, 0.75, 1], [0.004, 0.02, 0.032], [0.75, 0.9, 1]),
+  maintenance: zone('Maintenance corridor', [0.05, 0.75, 1], COOL, 'pipes'),
+  coolant: zone('Coolant ring', [1, 0.08, 0.6], [0.85, 0.75, 1], 'coolant', true),
+  storage: zone('Storage hall', [0.2, 0.42, 1], COOL, 'pipes'),
+  foundry: zone('Foundry', [1, 0.2, 0.03], WARM, 'pipes'),
+  locker: zone('Supply locker', [0.3, 1, 0.15], COOL),
+  reactor: zone('Reactor shaft', [1, 0.55, 0.05], WARM, 'reactor'),
+  hangar: zone('Hangar', [0.12, 1, 0.4], [0.85, 0.95, 1], 'plain', true),
+  deck: zone('Control deck', [0.45, 0.18, 1], [0.85, 0.8, 1], 'plain', true),
+  security: zone('Security corridor', [1, 0.05, 0.08], [1, 0.85, 0.8], 'pipes'),
+  core: zone('Core chamber', [1, 0.32, 0.04], WARM, 'reactor'),
+  escape: zone('Escape route', [0.1, 1, 0.5], [0.85, 1, 0.92], 'plain', true),
 } as const;
 
 /** Cross-section of the tunnel at one point of its path. */
@@ -43,19 +66,36 @@ export interface Ring {
 }
 
 export const CHAMFER = 1.2;
+export const TUNNEL = { halfW: 4, halfH: 3.5 };
+/** Halls are wider than this, tunnels narrower. */
+export const isHall = (r: Ring) => r.halfW > 5;
+
+export interface Room {
+  path: Path;
+  /** Ring indices of both ends. */
+  from: number;
+  to: number;
+  ring: Ring;
+  length: number;
+}
 
 /** A turtle that lays rings: it goes forward, turns and pitches, and keeps its own up. */
 export class Path {
   readonly rings: Ring[] = [];
-  private position = Vector3.Zero();
-  private forward = Vector3.Forward();
-  private up = Vector3.Up();
   private s = 0;
-  halfW = 4;
-  halfH = 3.5;
-  zone: Zone = ZONES.maintenance;
+  halfW = TUNNEL.halfW;
+  halfH = TUNNEL.halfH;
 
-  push(): void {
+  constructor(
+    public zone: Zone,
+    private position = Vector3.Zero(),
+    private forward = Vector3.Forward(),
+    private up = Vector3.Up(),
+  ) {
+    this.push();
+  }
+
+  private push(): void {
     this.rings.push({
       center: this.position.clone(),
       forward: this.forward.clone(),
@@ -95,10 +135,25 @@ export class Path {
   }
 
   /** Change the cross-section abruptly, which creates a flat end wall. */
-  resize(halfW: number, halfH: number): void {
+  private resize(halfW: number, halfH: number): void {
     this.halfW = halfW;
     this.halfH = halfH;
     this.push();
+  }
+
+  /** A hall centred on the path, `length` long. */
+  room(halfW: number, halfH: number, length: number): Room {
+    this.resize(halfW, halfH);
+    const from = this.rings.length - 1;
+    this.straight(length);
+    const room = { path: this, from, to: this.rings.length - 1, ring: this.rings[from]!, length };
+    return room;
+  }
+
+  /** Back to tunnel size after a room. */
+  narrow(zone = this.zone): void {
+    this.resize(TUNNEL.halfW, TUNNEL.halfH);
+    this.zone = zone;
   }
 
   private rotate(q: Quaternion): void {

@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { InputState } from '../input/inputState';
-import { moveSphere, type Triangle } from './collision';
+import { moveSphere, type Walls } from './collision';
 import { TUNING } from './tuning';
 
 export interface Ship {
@@ -73,7 +73,7 @@ export function stepShip(
   ship: Ship,
   input: InputState,
   options: FlightOptions,
-  walls: readonly Triangle[],
+  walls: Walls,
   dt: number,
 ): void {
   const turn = approach(TUNING.turnResponse, dt);

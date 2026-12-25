@@ -1,0 +1,41 @@
+{
+  "laser": {
+    "damage": 9,
+    "speed": 75,
+    "life": 1.4,
+    "radius": 0.22,
+    "interval": 0.15,
+    "energy": 1.7
+  },
+  "rocket": { "damage": 55, "speed": 38, "life": 3, "radius": 0.35, "interval": 0.7, "splash": 5 },
+  "homing": {
+    "damage": 40,
+    "speed": 26,
+    "life": 4,
+    "radius": 0.35,
+    "interval": 0.8,
+    "splash": 3,
+    "turnRate": 3.4
+  },
+  "scatter": {
+    "damage": 9,
+    "speed": 60,
+    "life": 0.45,
+    "radius": 0.2,
+    "interval": 0.75,
+    "pellets": 9,
+    "spread": 5.5
+  },
+  "gunnerShot": { "damage": 9, "speed": 24, "life": 3, "radius": 0.3 },
+  "turretShot": { "damage": 5, "speed": 34, "life": 2, "radius": 0.2 },
+  "bossShot": { "damage": 8, "speed": 26, "life": 3, "radius": 0.35 },
+  "bossMissile": {
+    "damage": 14,
+    "speed": 14,
+    "life": 6,
+    "radius": 0.45,
+    "splash": 2.5,
+    "turnRate": 1.5
+  },
+  "bossNova": { "damage": 10, "speed": 15, "life": 4, "radius": 0.45 }
+}

@@ -17,23 +17,23 @@ import { Minimap } from './ui/minimap';
 import { Screens } from './ui/screens';
 import { createSettingsPanel } from './ui/settingsPanel';
 import './ui/styles.css';
-import { buildTestLevel } from './world/testLevel';
+import { buildStation } from './world/station';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui')!;
 const debug = new URLSearchParams(location.search).has('debug');
 let settings = loadSettings();
 
-const level = buildTestLevel();
+const level = buildStation();
 const view = new View(canvas, level);
-const ship = createShip(level.start);
+const ship = createShip(level.start.center);
 const bolts = new Bolts();
 const audio = new Audio();
 
 const stats = new StatsHud(ui);
 const flightHud = new FlightHud(ui, { pause: () => pause(), toggleView: () => toggleView() });
 const hud = flightHud.root;
-const minimap = new Minimap(hud, level.rings);
+const minimap = new Minimap(hud, level);
 
 /** Portrait phones only get the rotate hint. */
 const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
@@ -106,8 +106,8 @@ const stepper = new FixedStepper((dt) => {
   previous.position.copyFrom(ship.position);
   previous.orientation.copyFrom(ship.orientation);
   const fired = bolts.fired;
-  stepShip(ship, input.state, settings, level.triangles, dt);
-  bolts.step(ship, input.state.fire, level.triangles, dt);
+  stepShip(ship, input.state, settings, level.walls, dt);
+  bolts.step(ship, input.state.fire, level.walls, dt);
   if (bolts.fired !== fired) {
     audio.shot();
     flightHud.shot();
@@ -167,7 +167,7 @@ view.engine.runRenderLoop(() => {
     const alpha = stepper.advance(dt);
     Vector3.LerpToRef(previous.position, ship.position, alpha, pose.position);
     Quaternion.SlerpToRef(previous.orientation, ship.orientation, alpha, pose.orientation);
-    minimap.draw(ship);
+    minimap.draw(ship, []);
     if (bolts.impacts.length > 0) flightHud.impact();
     flightHud.update(dt, ship.velocity.length() / TUNING.maxSpeed, view.zone);
   }
