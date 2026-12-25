@@ -2,7 +2,14 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Rng } from '../core/rng';
 import type { EnemySpawn } from '../world/station';
 import { moveSphere, raycast, type Walls } from './collision';
-import { ENEMIES, WEAPONS, type EnemyConfig, type EnemyKind, type WeaponKind } from './config';
+import {
+  ENEMIES,
+  PLAYER,
+  WEAPONS,
+  type EnemyConfig,
+  type EnemyKind,
+  type WeaponKind,
+} from './config';
 import type { GameEvent } from './events';
 import { damage, type Target } from './health';
 import { detour, type NavGraph } from './nav';
@@ -21,6 +28,8 @@ export interface EnemyWorld {
   projectiles: Projectiles;
   events: GameEvent[];
   rng: Rng;
+  /** Gentler enemies: worse aim, slower fire, longer warnings. */
+  easy: boolean;
 }
 
 const LOOK_INTERVAL = 0.15;
@@ -384,12 +393,19 @@ export class Enemy implements Target {
       this.shotsLeft = config.burst;
     }
     const weapon = config.weapon as WeaponKind;
-    const dir = scatter(this.facing, (config.aimError * Math.PI) / 180, world.rng);
+    const dir = scatter(
+      this.facing,
+      (config.aimError * (world.easy ? PLAYER.easy.aimError : 1) * Math.PI) / 180,
+      world.rng,
+    );
     const from = this.position.add(this.facing.scale(this.radius + 0.35));
     world.projectiles.spawn(weapon, 'enemy', from, dir);
     world.events.push({ type: 'fire', weapon, position: from, player: false });
     this.shotsLeft--;
-    this.wait = this.shotsLeft > 0 ? config.burstGap : config.interval * (0.85 + world.rng() * 0.3);
+    this.wait =
+      this.shotsLeft > 0
+        ? config.burstGap
+        : config.interval * (0.85 + world.rng() * 0.3) * (world.easy ? PLAYER.easy.interval : 1);
   }
 
   /** Returns true while the dash itself moves the enemy. */
@@ -415,9 +431,10 @@ export class Enemy implements Target {
       world.events.push({ type: 'windup', position: this.position.clone() });
     }
     if (this.ram === 'windup') {
-      this.charge = Math.min(1, this.ramTime / ram.windup);
+      const windup = ram.windup * (world.easy ? PLAYER.easy.windup : 1);
+      this.charge = Math.min(1, this.ramTime / windup);
       this.face(to, dt * 2);
-      if (this.ramTime >= ram.windup) {
+      if (this.ramTime >= windup) {
         this.ram = 'dash';
         this.ramTime = 0;
         // The direction is fixed now: sidestepping works.

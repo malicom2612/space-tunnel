@@ -9,6 +9,7 @@ import {
   type SecondaryKind,
   type WeaponKind,
 } from './config';
+import type { Assist } from './assist';
 import type { GameEvent } from './events';
 import { heal, type Target } from './health';
 import { scatter, type Projectiles } from './projectiles';
@@ -57,7 +58,7 @@ export class Player implements Target {
   }
 
   /** Returns true when a gun fired, which enemies can hear. */
-  step(input: InputState, lock: Target | null, dt: number): boolean {
+  step(input: InputState, lock: Target | null, dt: number, assist?: Assist): boolean {
     this.sinceHit += dt;
     this.laserWait = Math.max(0, this.laserWait - dt);
     this.secondaryWait = Math.max(0, this.secondaryWait - dt);
@@ -70,12 +71,16 @@ export class Player implements Target {
       input.cycle = 0;
     }
     let fired = false;
-    if (input.fire && this.laserWait === 0 && this.energy >= WEAPONS.laser.energy!) {
+    if (
+      (input.fire || assist?.fire) &&
+      this.laserWait === 0 &&
+      this.energy >= WEAPONS.laser.energy!
+    ) {
       this.energy -= WEAPONS.laser.energy!;
       this.laserWait = WEAPONS.laser.interval!;
       this.sinceLaser = 0;
       this.side = -this.side;
-      this.shoot('laser', this.side * 0.45, null);
+      this.shoot('laser', this.side * 0.45, null, assist?.aim);
       fired = true;
     }
     const pressed = input.fire2 && !this.triggerHeld;
@@ -92,12 +97,17 @@ export class Player implements Target {
     return fired;
   }
 
-  private shoot(weapon: WeaponKind, x: number, target: Target | null): void {
+  private shoot(
+    weapon: WeaponKind,
+    x: number,
+    target: Target | null,
+    aimAt?: Vector3 | null,
+  ): void {
     const { orientation, position } = this.ship;
     const { pellets = 1, spread = 0 } = WEAPONS[weapon];
     const from = position.add(localAxis(orientation, x, -0.3, 0.2));
     // Aim at the sight, not parallel to it, so shots land where the player looks.
-    const aim = position.add(localAxis(orientation, 0, 0, 1).scaleInPlace(30));
+    const aim = aimAt ?? position.add(localAxis(orientation, 0, 0, 1).scaleInPlace(30));
     const dir = aim.subtract(from).normalize();
     for (let i = 0; i < pellets; i++) {
       const d = scatter(dir, (spread * Math.PI) / 180, this.rng);

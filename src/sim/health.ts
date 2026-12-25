@@ -14,6 +14,8 @@ export interface Target {
   armored: boolean;
   /** Homing missiles and the sight ignore it when false. */
   readonly lockable: boolean;
+  /** Multiplies damage taken; 1 when missing. */
+  readonly weakness?: number;
   /** Seconds since the last damage, for the hit flash. */
   sinceHit: number;
   /** Runs after health went down. `from` is where the damage came from. */
@@ -23,7 +25,7 @@ export interface Target {
 /** Returns the damage actually dealt. */
 export function damage(target: Target, amount: number, from: Vector3): number {
   if (target.armored || target.health <= 0) return 0;
-  const dealt = Math.min(target.health, amount);
+  const dealt = Math.min(target.health, amount * (target.weakness ?? 1));
   target.health -= dealt;
   target.sinceHit = 0;
   target.onDamage(dealt, from);

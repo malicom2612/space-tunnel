@@ -43,6 +43,18 @@ One-time setup in the repository settings:
 | View        | V                  | View button            | Y                         |
 | Pause       | P / Esc            | Menu button            | Start                     |
 
+The touch column is the full layout. **Simple touch controls** (the default on phones) leave one stick and
+one AMMO button:
+
+- The left thumb moves. Pull it past the arrow above the stick and let go to keep flying forward.
+- The right thumb aims, and a quick swipe turns further. Up and down is looking there and flying.
+- The laser fires by itself on target, the sight is drawn in near enemies and the ship levels itself.
+- **Aim by tilting** (off by default, button on the start screen) adds fine aim from the motion sensor.
+- Difficulty `auto` is easy with these controls; the numbers are under `easy` in `src/config/player.json`.
+
+Each part has its own switch in the settings. Code: `src/input/touchFeel.ts`, `src/input/tilt.ts`,
+`src/sim/assist.ts`.
+
 ## InputState
 
 Every scheme writes this shape (`src/input/inputState.ts`); the simulation reads nothing else.

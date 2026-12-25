@@ -13,8 +13,8 @@ const HELP: Record<InputMode, [keys: string, action: string][]> = {
     ['P / Esc', 'Pause'],
   ],
   touch: [
-    ['Left side', 'Move'],
-    ['Right side', 'Drag to look'],
+    ['Left thumb', 'Move'],
+    ['Right thumb', 'Drag to look'],
     ['Buttons', 'Up, down, roll'],
     ['Fire, Ammo', 'Drag to aim too'],
     ['Weapon name', 'Next weapon'],
@@ -31,6 +31,20 @@ const HELP: Record<InputMode, [keys: string, action: string][]> = {
   ],
 };
 
+const SIMPLE_TOUCH: [string, string][] = [
+  ['Left thumb', 'Move. Pull far up and let go to keep flying'],
+  ['Right thumb', 'Aim. You fly where you look'],
+  ['On target', 'The laser fires by itself'],
+  ['Ammo', 'Missiles'],
+];
+const MANUAL_FIRE: [string, string] = ['Fire', 'Laser. Drag it to aim too'];
+
+export interface TouchHelp {
+  simple: boolean;
+  autoFire: boolean;
+  tilt: boolean;
+}
+
 export type Screen = 'start' | 'pause' | 'settings' | 'complete' | null;
 
 export interface ScreenActions {
@@ -38,6 +52,8 @@ export interface ScreenActions {
   settings(): void;
   back(): void;
   restart(): void;
+  /** Switch aiming by tilt on or off. */
+  tilt(): void;
 }
 
 function button(label: string, onClick: () => void): HTMLButtonElement {
@@ -56,6 +72,8 @@ export class Screens {
   private readonly results = document.createElement('dl');
   private readonly play: HTMLButtonElement;
   private readonly restart: HTMLButtonElement;
+  private readonly tilt: HTMLButtonElement;
+  private readonly note = document.createElement('p');
   private readonly menu = document.createElement('div');
   private readonly options = document.createElement('div');
   current: Screen = null;
@@ -67,18 +85,22 @@ export class Screens {
     this.play.className = 'primary';
     this.restart = button('', () => actions.restart());
     this.results.className = 'results';
-    this.menu.append(
-      this.help,
-      this.results,
-      this.play,
-      this.restart,
+    this.tilt = button('', () => actions.tilt());
+    this.note.className = 'note';
+    this.note.setAttribute('role', 'status');
+    this.note.hidden = true;
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.append(
+      this.tilt,
       button('Settings', () => actions.settings()),
     );
+    this.menu.append(this.help, this.results, this.play, this.restart, row);
     this.options.append(
       panel,
       button('Done', () => actions.back()),
     );
-    this.root.append(this.title, this.menu, this.options);
+    this.root.append(this.title, this.note, this.menu, this.options);
     parent.appendChild(this.root);
   }
 
@@ -105,8 +127,20 @@ export class Screens {
     this.fill(this.results, rows);
   }
 
-  setMode(mode: InputMode): void {
-    this.fill(this.help, HELP[mode]);
+  setMode(mode: InputMode, touch: TouchHelp): void {
+    const simple = touch.autoFire
+      ? SIMPLE_TOUCH
+      : SIMPLE_TOUCH.map((row) => (row[0] === 'On target' ? MANUAL_FIRE : row));
+    this.fill(this.help, mode === 'touch' && touch.simple ? simple : HELP[mode]);
+    this.tilt.hidden = mode !== 'touch';
+    this.tilt.textContent = `Aim by tilting: ${touch.tilt ? 'on' : 'off'}`;
+    this.tilt.setAttribute('aria-pressed', String(touch.tilt));
+  }
+
+  /** A short explanation under the title; empty hides it. */
+  setNote(text: string): void {
+    this.note.textContent = text;
+    this.note.hidden = !text;
   }
 
   private fill(list: HTMLElement, rows: readonly [string, string][]): void {

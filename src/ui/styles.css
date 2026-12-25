@@ -161,6 +161,51 @@ body {
   right: auto;
   left: calc(var(--pad-l) + var(--x) * var(--u));
 }
+/* Simple controls: the right thumb aims, and has one button beside it. */
+.simple .btn-up,
+.simple .btn-down,
+.simple .btn-rollLeft,
+.simple .btn-rollRight,
+.auto-fire .btn-fire {
+  display: none;
+}
+.simple .btn-fire2 {
+  --x: 4;
+  --y: 104;
+  width: calc(80 * var(--u));
+  height: calc(80 * var(--u));
+}
+.auto-fire .btn-fire2 {
+  --y: 8;
+  width: calc(96 * var(--u));
+  height: calc(96 * var(--u));
+  font-size: calc(26 * var(--u));
+}
+/* A track above the stick: pull up into it to keep flying forward. */
+.simple > .stick::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8 * var(--u));
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+  translate: -50% 30%;
+  rotate: 45deg;
+  border: solid #ffffff8c;
+  border-width: 3px 0 0 3px;
+}
+.stick.ready::before,
+.stick.locked::before {
+  border-color: #7dffb0;
+}
+.stick.ready,
+.stick.locked {
+  border-color: #7dffb0;
+}
+.stick.locked .knob {
+  background: #7dffb0;
+  transform: translateY(-60%);
+}
 /* Keep roll left on the left of the pair when mirrored. */
 .swap .btn-rollLeft {
   --x: 106;
@@ -665,4 +710,15 @@ dd {
     600 20px system-ui,
     sans-serif;
   color: #dbeaf2;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.note {
+  margin: 0 0 10px;
+  color: #ffd28a;
 }

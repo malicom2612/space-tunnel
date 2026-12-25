@@ -2,7 +2,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { createInputState, type InputState } from '../src/input/inputState';
 import { raycast } from '../src/sim/collision';
 import { detour } from '../src/sim/nav';
-import type { Game } from '../src/sim/game';
+import type { Game, GameOptions } from '../src/sim/game';
 import type { Target } from '../src/sim/health';
 import { localAxis } from '../src/sim/ship';
 
@@ -18,6 +18,8 @@ export class Bot {
     private readonly game: Game,
     /** Turn speed in rad/s, cruise throttle 0..1 and aim error in units. */
     private readonly skill = { turn: 2.2, throttle: 0.65, error: 0.8 },
+    /** Only what the simple touch controls offer: no vertical thrust and no fire button. */
+    private readonly thumbs = false,
   ) {}
 
   private visible(p: Vector3, radius: number): boolean {
@@ -106,6 +108,10 @@ export class Bot {
     const strong = !!target && target.maxHealth > 70;
     input.fire2 = !!target && aligned && strong;
     if (game.player.ammo[game.player.secondary] === 0 && this.routeIn === 0.25) input.cycle = 1;
+    if (this.thumbs) {
+      input.moveY = 0;
+      input.fire = false;
+    }
     return input;
   }
 }
@@ -118,10 +124,15 @@ export interface RunResult {
 }
 
 /** Fly until the end, or until `limit` minutes of game time. */
-export function play(game: Game, bot: Bot, limit = 20): RunResult {
+export function play(
+  game: Game,
+  bot: Bot,
+  limit = 20,
+  extra: Partial<GameOptions> = {},
+): RunResult {
   const dt = 1 / 60;
   const stages: Record<string, number> = { [game.stage]: 0 };
-  const options = { autoLevel: true, autoLevelStrength: 1.5 };
+  const options = { autoLevel: true, autoLevelStrength: 1.5, ...extra };
   while (game.stage !== 'done' && game.time < limit * 60) {
     game.step(bot.step(dt), options, dt);
     game.events.length = 0;

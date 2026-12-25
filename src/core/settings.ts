@@ -2,6 +2,8 @@ export type Scheme = 'auto' | 'desktop' | 'touch' | 'gamepad';
 
 export type QualityChoice = 'auto' | 'low' | 'medium' | 'high';
 
+export type Difficulty = 'auto' | 'easy' | 'normal';
+
 export interface Settings {
   scheme: Scheme;
   sensitivity: number;
@@ -9,7 +11,22 @@ export interface Settings {
   invertRoll: boolean;
   autoLevel: boolean;
   autoLevelStrength: number;
-  touch: { size: number; opacity: number; swap: boolean };
+  touch: {
+    size: number;
+    opacity: number;
+    swap: boolean;
+    /** Two thumbs and one button; false brings back every button. */
+    simple: boolean;
+    autoFire: boolean;
+    aimAssist: boolean;
+    /** Fine aim by turning the phone. */
+    tilt: boolean;
+    tiltSensitivity: number;
+    tiltInvertY: boolean;
+    tiltInvertX: boolean;
+  };
+  /** auto = easy with the simple touch controls. */
+  difficulty: Difficulty;
   quality: QualityChoice;
   /** Camera bank, cockpit sway and speed zoom. */
   cameraMotion: boolean;
@@ -26,7 +43,19 @@ export const DEFAULT_SETTINGS: Settings = {
   invertRoll: false,
   autoLevel: true,
   autoLevelStrength: 1.5,
-  touch: { size: 1, opacity: 0.65, swap: false },
+  touch: {
+    size: 1,
+    opacity: 0.65,
+    swap: false,
+    simple: true,
+    autoFire: true,
+    aimAssist: true,
+    tilt: false,
+    tiltSensitivity: 1,
+    tiltInvertY: false,
+    tiltInvertX: false,
+  },
+  difficulty: 'auto',
   quality: 'auto',
   cameraMotion: true,
   effectsVolume: 0.8,
@@ -39,6 +68,7 @@ export const LIMITS = {
   autoLevelStrength: { min: 0.2, max: 5, step: 0.1 },
   size: { min: 0.7, max: 1.4, step: 0.05 },
   opacity: { min: 0.2, max: 1, step: 0.05 },
+  tiltSensitivity: { min: 0.3, max: 3, step: 0.1 },
   volume: { min: 0, max: 1, step: 0.05 },
 };
 
@@ -56,6 +86,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   const num = (v: unknown, fallback: number, { min, max }: { min: number; max: number }) =>
     typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
   const schemes: Scheme[] = ['auto', 'desktop', 'touch', 'gamepad'];
+  const difficulties: Difficulty[] = ['auto', 'easy', 'normal'];
   const qualities: QualityChoice[] = ['auto', 'low', 'medium', 'high'];
   return {
     scheme: schemes.includes(r.scheme as Scheme) ? (r.scheme as Scheme) : d.scheme,
@@ -68,7 +99,17 @@ export function sanitizeSettings(raw: unknown): Settings {
       size: num(t.size, d.touch.size, LIMITS.size),
       opacity: num(t.opacity, d.touch.opacity, LIMITS.opacity),
       swap: bool(t.swap, d.touch.swap),
+      simple: bool(t.simple, d.touch.simple),
+      autoFire: bool(t.autoFire, d.touch.autoFire),
+      aimAssist: bool(t.aimAssist, d.touch.aimAssist),
+      tilt: bool(t.tilt, d.touch.tilt),
+      tiltSensitivity: num(t.tiltSensitivity, d.touch.tiltSensitivity, LIMITS.tiltSensitivity),
+      tiltInvertY: bool(t.tiltInvertY, d.touch.tiltInvertY),
+      tiltInvertX: bool(t.tiltInvertX, d.touch.tiltInvertX),
     },
+    difficulty: difficulties.includes(r.difficulty as Difficulty)
+      ? (r.difficulty as Difficulty)
+      : d.difficulty,
     quality: qualities.includes(r.quality as QualityChoice)
       ? (r.quality as QualityChoice)
       : d.quality,

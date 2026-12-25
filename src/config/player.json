@@ -6,5 +6,12 @@
   "ammo": { "homing": 4, "rocket": 6, "scatter": 10 },
   "ammoMax": { "homing": 12, "rocket": 20, "scatter": 40 },
   "pickups": { "health": 35, "energy": 60, "homing": 4, "rockets": 6, "scatter": 10 },
+  "easy": {
+    "aimError": 2,
+    "interval": 1.35,
+    "windup": 1.6,
+    "bossWeakness": 1.2,
+    "bossPause": 1.35
+  },
   "escapeSeconds": 42
 }

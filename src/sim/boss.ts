@@ -2,7 +2,7 @@ import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Rng } from '../core/rng';
 import { at, type Room } from '../world/path';
 import { moveSphere, type Walls } from './collision';
-import { BOSS, type AttackKind, type WeakPointId } from './config';
+import { BOSS, PLAYER, type AttackKind, type WeakPointId } from './config';
 import type { GameEvent } from './events';
 import { damage, type Target } from './health';
 import { lookRotation } from './orient';
@@ -15,6 +15,7 @@ export interface BossWorld {
   projectiles: Projectiles;
   events: GameEvent[];
   rng: Rng;
+  easy: boolean;
   /** Launch a helper drone, if there are not too many already. */
   spawnDrone: (position: Vector3) => void;
 }
@@ -29,6 +30,7 @@ export class WeakPoint implements Target {
   readonly offset: Vector3;
   health: number;
   armored = true;
+  weakness = 1;
   sinceHit = Infinity;
 
   constructor(
@@ -153,7 +155,10 @@ export class Boss implements Target {
     this.time += dt;
     this.stateTime += dt;
     this.sinceHit += dt;
-    for (const w of this.weakPoints) w.sinceHit += dt;
+    for (const w of this.weakPoints) {
+      w.sinceHit += dt;
+      w.weakness = world.easy ? PLAYER.easy.bossWeakness : 1;
+    }
     if (!this.alive) return;
     if (this.state === 'stagger') this.stagger(world, dt);
     else this.fight(world, dt);
@@ -215,7 +220,7 @@ export class Boss implements Target {
       if (this.run(this.attack, world, dt)) {
         this.attack = null;
         this.charge = 0;
-        this.wait = phase.pause;
+        this.wait = phase.pause * (world.easy ? PLAYER.easy.bossPause : 1);
       }
       return;
     }

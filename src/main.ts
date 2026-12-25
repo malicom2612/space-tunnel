@@ -4,11 +4,11 @@ import '@fontsource/oxanium/latin-700.css';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { AudioEngine } from './audio/engine';
 import { FixedStepper } from './core/loop';
-import { loadSettings, saveSettings } from './core/settings';
+import { loadSettings, saveSettings, type Settings } from './core/settings';
 import { InputManager } from './input/manager';
 import { View } from './render/view';
 import type { GameEvent } from './sim/events';
-import { Game } from './sim/game';
+import { Game, type GameOptions } from './sim/game';
 import { localAxis } from './sim/ship';
 import { lockDownGestures, tryImmersive } from './ui/browser';
 import { FlightHud } from './ui/flightHud';
@@ -56,7 +56,7 @@ const input = new InputManager(canvas, ui, settings, {
     if (screens.current === 'start' || screens.current === 'pause') play();
     else if (screens.current === 'complete') restart();
   },
-  modeChanged: (mode) => screens.setMode(mode),
+  modeChanged: () => showControls(),
 });
 
 const applySettings = () => {
@@ -66,12 +66,57 @@ const applySettings = () => {
   audio.setVolumes(settings.effectsVolume, settings.musicVolume);
   stats.visible = settings.showStats || debug;
 };
-const panel = createSettingsPanel(settings, (next) => {
+function showControls(): void {
+  screens.setMode(input.mode, settings.touch);
+}
+
+/** Take over new settings from the panel or a button, keep them and show them everywhere. */
+function change(next: Settings): void {
+  const { tilt } = settings.touch;
   settings = next;
   saveSettings(settings);
   applySettings();
-});
-const screens = new Screens(ui, panel, {
+  showControls();
+  if (next.touch.tilt !== tilt) void updateTilt();
+}
+
+const TILT_NOTES = {
+  on: '',
+  denied: 'Tilt is off: the browser did not allow the motion sensor. Dragging still works.',
+  missing: 'Tilt is off: no motion sensor found. Dragging still works.',
+};
+/** Call from a tap; iOS asks for permission, again after every reload. */
+async function updateTilt(): Promise<void> {
+  if (!settings.touch.tilt) {
+    input.tilt.disable();
+    screens.setNote('');
+    return;
+  }
+  const status = await input.tilt.enable();
+  if (!settings.touch.tilt) return input.tilt.disable();
+  screens.setNote(TILT_NOTES[status]);
+  if (status === 'on') return;
+  change({ ...settings, touch: { ...settings.touch, tilt: false } });
+  panel.set(settings);
+  screens.setNote(TILT_NOTES[status]);
+  if (playing) flightHud.toast(TILT_NOTES[status], 4);
+}
+
+/** What the simulation needs to know, given how the player is steering right now. */
+function gameOptions(): GameOptions {
+  const { autoFire, aimAssist } = settings.touch;
+  const simple = input.mode === 'touch' && settings.touch.simple;
+  return {
+    // Simple controls have no roll buttons, so the ship must level itself.
+    autoLevel: settings.autoLevel || simple,
+    autoLevelStrength: settings.autoLevelStrength,
+    assist: simple ? { autoFire, aimAssist } : undefined,
+    easy: settings.difficulty === 'auto' ? simple : settings.difficulty === 'easy',
+  };
+}
+
+const panel = createSettingsPanel(settings, change);
+const screens = new Screens(ui, panel.element, {
   play: () => play(),
   settings: () => {
     const { current } = screens;
@@ -80,9 +125,13 @@ const screens = new Screens(ui, panel, {
   },
   back: () => screens.show(screenBeforeSettings),
   restart: () => restart(),
+  tilt: () => {
+    change({ ...settings, touch: { ...settings.touch, tilt: !settings.touch.tilt } });
+    panel.set(settings);
+  },
 });
 flightHud.onWeapon = (icon) => input.touch.setSecondary(icon);
-screens.setMode(input.mode);
+showControls();
 
 function setPlaying(value: boolean): void {
   playing = value;
@@ -95,6 +144,7 @@ function setPlaying(value: boolean): void {
 function play(): void {
   if (portrait.matches || contextLost) return;
   audio.unlock();
+  if (settings.touch.tilt && input.mode === 'touch') void updateTilt();
   screens.show(null);
   setPlaying(true);
   // Pointer lock first: both calls need the same click.
@@ -154,10 +204,11 @@ function snapPose(): void {
   }
 }
 snapPose();
+let options = gameOptions();
 const stepper = new FixedStepper((dt) => {
   previous.position.copyFrom(game.ship.position);
   previous.orientation.copyFrom(game.ship.orientation);
-  game.step(input.state, settings, dt);
+  game.step(input.state, options, dt);
 });
 
 applySettings();
@@ -212,6 +263,7 @@ view.engine.runRenderLoop(() => {
   last = now;
   input.poll();
   if (playing) {
+    options = gameOptions();
     alpha = stepper.advance(dt);
     for (const e of game.events.splice(0)) handle(e);
     const { ship } = game;

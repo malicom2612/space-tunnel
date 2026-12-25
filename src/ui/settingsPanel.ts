@@ -24,6 +24,24 @@ const FIELDS: Field[] = [
     type: 'range',
     ...LIMITS.autoLevelStrength,
   },
+  { path: 'touch.simple', label: 'Simple touch controls', type: 'toggle' },
+  { path: 'touch.autoFire', label: 'Touch: automatic fire', type: 'toggle' },
+  { path: 'touch.aimAssist', label: 'Touch: aim assist', type: 'toggle' },
+  { path: 'touch.tilt', label: 'Aim by tilting the phone', type: 'toggle' },
+  {
+    path: 'touch.tiltSensitivity',
+    label: 'Tilt sensitivity',
+    type: 'range',
+    ...LIMITS.tiltSensitivity,
+  },
+  { path: 'touch.tiltInvertY', label: 'Invert tilt up / down', type: 'toggle' },
+  { path: 'touch.tiltInvertX', label: 'Invert tilt left / right', type: 'toggle' },
+  {
+    path: 'difficulty',
+    label: 'Difficulty',
+    type: 'select',
+    options: ['auto', 'easy', 'normal'],
+  },
   { path: 'touch.size', label: 'Touch control size', type: 'range', ...LIMITS.size },
   { path: 'touch.opacity', label: 'Touch control opacity', type: 'range', ...LIMITS.opacity },
   { path: 'touch.swap', label: 'Joystick on the right', type: 'toggle' },
@@ -48,7 +66,7 @@ function lookup(settings: Settings, path: Path): [Record<string, unknown>, strin
 export function createSettingsPanel(
   initial: Settings,
   onChange: (settings: Settings) => void,
-): HTMLElement {
+): { element: HTMLElement; set(settings: Settings): void } {
   let settings = sanitizeSettings(initial);
   const panel = document.createElement('div');
   panel.className = 'settings';
@@ -102,5 +120,12 @@ export function createSettingsPanel(
     onChange(settings);
   });
   panel.appendChild(reset);
-  return panel;
+  return {
+    element: panel,
+    /** Show settings that were changed elsewhere. */
+    set(next) {
+      settings = sanitizeSettings(next);
+      refreshers.forEach((r) => r());
+    },
+  };
 }

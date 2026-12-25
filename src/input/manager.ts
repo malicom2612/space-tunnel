@@ -2,6 +2,7 @@ import { DesktopInput } from './desktop';
 import { mapGamepad } from './gamepadMapping';
 import { createInputState, type InputState } from './inputState';
 import { applyLookOptions, type InputMode, type LookOptions } from './options';
+import { TiltInput } from './tilt';
 import { TouchInput, type TouchLayout } from './touch';
 
 export interface InputActions {
@@ -14,7 +15,12 @@ export interface InputActions {
 
 export type InputSettings = LookOptions & {
   scheme: 'auto' | InputMode;
-  touch: TouchLayout;
+  touch: TouchLayout & {
+    tilt: boolean;
+    tiltSensitivity: number;
+    tiltInvertY: boolean;
+    tiltInvertX: boolean;
+  };
 };
 
 /** Picks the active scheme (auto-detected or forced) and fills one InputState. */
@@ -22,6 +28,7 @@ export class InputManager {
   readonly state: InputState = createInputState();
   readonly desktop: DesktopInput;
   readonly touch: TouchInput;
+  readonly tilt = new TiltInput();
   private detected: InputMode = matchMedia('(pointer: coarse)').matches ? 'touch' : 'desktop';
   private current: InputMode = this.detected;
   private settings: InputSettings;
@@ -67,6 +74,7 @@ export class InputManager {
     this.enabled = enabled;
     this.desktop.reset();
     this.touch.reset();
+    this.tilt.reset();
     Object.assign(this.state, createInputState());
     this.update();
   }
@@ -116,6 +124,14 @@ export class InputManager {
     else if (pad) mapGamepad(pad, s);
     else Object.assign(s, createInputState());
     applyLookOptions(s, this.settings);
+    // The phone has its own sensitivity and directions, apart from dragging.
+    const { tilt, tiltSensitivity, tiltInvertX, tiltInvertY } = this.settings.touch;
+    if (tilt && this.current === 'touch') {
+      const options = { sensitivity: tiltSensitivity, invertX: tiltInvertX, invertY: tiltInvertY };
+      this.tilt.read(s, options);
+    } else {
+      this.tilt.reset();
+    }
     // Keep deltas from frames that ran no simulation step (high refresh screens).
     s.lookYaw += pendingYaw;
     s.lookPitch += pendingPitch;

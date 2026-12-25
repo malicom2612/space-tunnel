@@ -3,6 +3,7 @@ import { mulberry32, type Rng } from '../core/rng';
 import type { InputState } from '../input/inputState';
 import { at, type Ring } from '../world/path';
 import type { Level, PickupSpawn } from '../world/station';
+import { Assist, type AssistOptions } from './assist';
 import { Boss } from './boss';
 import { raycast } from './collision';
 import { PLAYER, type PickupKind } from './config';
@@ -28,6 +29,12 @@ const OBJECTIVES: Record<Stage, string> = {
   escape: 'Escape before the core blows',
   done: '',
 };
+
+export interface GameOptions extends FlightOptions {
+  /** Touch helpers; off when missing. */
+  assist?: AssistOptions;
+  easy?: boolean;
+}
 
 export interface Pickup {
   kind: PickupKind;
@@ -66,6 +73,7 @@ export class Game {
   lock: Target | null = null;
   /** 0..1: how much of a fight is going on, for the music. */
   danger = 0;
+  private readonly assist = new Assist();
   private readonly rng: Rng;
   private readonly world: EnemyWorld;
   private readonly targets: Target[] = [];
@@ -96,6 +104,7 @@ export class Game {
       projectiles: this.projectiles,
       events: this.events,
       rng: this.rng,
+      easy: false,
     };
   }
 
@@ -153,18 +162,21 @@ export class Game {
     return points;
   }
 
-  step(input: InputState, options: FlightOptions, dt: number): void {
+  step(input: InputState, options: GameOptions, dt: number): void {
     if (this.stage === 'done') return;
     const { ship, player, level, events } = this;
     this.time += dt;
+    this.world.easy = !!options.easy;
     if (this.deadFor > 0) {
       this.deadFor += dt;
       ship.velocity.scaleInPlace(Math.exp(-2 * dt));
       if (this.deadFor > RESPAWN_DELAY) this.respawn();
     } else {
+      const { assist } = options;
+      if (assist) this.assist.step(ship, input, this.lock, player.energy, assist, dt);
       stepShip(ship, input, options, level.walls, dt);
       this.updateLock(dt);
-      if (player.step(input, this.lock, dt)) {
+      if (player.step(input, this.lock, dt, assist && this.assist)) {
         for (const e of this.enemies) e.hear(ship.position, this.world);
       }
       this.collect(dt);
@@ -236,7 +248,7 @@ export class Game {
     const forward = localAxis(orientation, 0, 0, 1);
     let best = LOCK_COS;
     for (const t of this.targets) {
-      if (t.team !== 'enemy' || !t.lockable || t.health <= 0) continue;
+      if (t.team !== 'enemy' || !t.lockable || t.armored || t.health <= 0) continue;
       const to = t.position.subtract(position);
       const distance = to.length();
       if (distance > LOCK_RANGE) continue;

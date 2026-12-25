@@ -47,6 +47,7 @@ function scene(kind: EnemyKind, player: Vector3, position = new Vector3(0, 0, 30
     projectiles,
     events,
     rng,
+    easy: false,
   };
   const run = (seconds: number, until: () => boolean = () => false) => {
     for (let t = 0; t < seconds && !until(); t += DT) {

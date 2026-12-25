@@ -1,5 +1,6 @@
 import { ICONS } from '../ui/icons';
 import type { InputState } from './inputState';
+import { lookGain, stickResponse, wantsLock } from './touchFeel';
 
 const RADIANS_PER_PIXEL = 0.0055;
 const STICK_RADIUS = 60;
@@ -10,6 +11,9 @@ export interface TouchLayout {
   opacity: number;
   /** Put the joystick on the right and the buttons on the left. */
   swap: boolean;
+  /** Hide everything that a second thumb has no time for. */
+  simple: boolean;
+  autoFire: boolean;
 }
 
 type ButtonName = 'up' | 'down' | 'rollLeft' | 'rollRight' | 'fire' | 'fire2';
@@ -34,7 +38,11 @@ export class TouchInput {
   private stickPointer: number | null = null;
   private origin = { x: 0, y: 0 };
   private move = { x: 0, y: 0 };
-  private readonly looks = new Map<number, { x: number; y: number }>();
+  private simple = true;
+  /** Flying forward with the thumb off the stick. */
+  private locked = false;
+  private lockReady = false;
+  private readonly looks = new Map<number, { x: number; y: number; t: number }>();
   private readonly held = new Map<ButtonName, Set<number>>();
   private dx = 0;
   private dy = 0;
@@ -53,6 +61,7 @@ export class TouchInput {
     this.track(moveZone, {
       down: (e) => {
         if (this.stickPointer !== null) return;
+        this.setLocked(false);
         this.stickPointer = e.pointerId;
         this.origin = { x: e.clientX, y: e.clientY };
         this.stick.classList.add('active');
@@ -63,6 +72,8 @@ export class TouchInput {
         if (e.pointerId !== this.stickPointer) return;
         let x = (e.clientX - this.origin.x) / this.radius;
         let y = (e.clientY - this.origin.y) / this.radius;
+        this.lockReady = this.simple && wantsLock(x, y);
+        this.stick.classList.toggle('ready', this.lockReady);
         const m = Math.hypot(x, y);
         if (m > 1) {
           x /= m;
@@ -72,7 +83,11 @@ export class TouchInput {
         this.knob.style.transform = `translate(${x * this.radius}px, ${y * this.radius}px)`;
       },
       up: (e) => {
-        if (e.pointerId === this.stickPointer) this.releaseStick();
+        if (e.pointerId !== this.stickPointer) return;
+        // A cancelled touch (a phone call, a system gesture) must not leave the ship flying.
+        const lock = this.lockReady && e.type === 'pointerup';
+        this.releaseStick();
+        this.setLocked(lock);
       },
     });
 
@@ -113,12 +128,18 @@ export class TouchInput {
 
   private lookHandlers() {
     return {
-      down: (e: PointerEvent) => void this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY }),
+      down: (e: PointerEvent) =>
+        void this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp }),
       move: (e: PointerEvent) => {
         const last = this.looks.get(e.pointerId);
         if (!last) return;
-        this.dx += e.clientX - last.x;
-        this.dy += e.clientY - last.y;
+        const dx = e.clientX - last.x;
+        const dy = e.clientY - last.y;
+        const speed = Math.hypot(dx, dy) / Math.max(4, e.timeStamp - last.t);
+        const gain = this.simple ? lookGain(speed) : 1;
+        this.dx += dx * gain;
+        this.dy += dy * gain;
+        last.t = e.timeStamp;
         last.x = e.clientX;
         last.y = e.clientY;
       },
@@ -145,7 +166,14 @@ export class TouchInput {
     }
   }
 
+  private setLocked(locked: boolean): void {
+    this.locked = locked;
+    this.stick.classList.toggle('locked', locked);
+  }
+
   private releaseStick(): void {
+    this.lockReady = false;
+    this.stick.classList.remove('ready');
     this.stickPointer = null;
     this.move = { x: 0, y: 0 };
     this.stick.classList.remove('active');
@@ -153,7 +181,11 @@ export class TouchInput {
     this.knob.style.transform = '';
   }
 
-  setLayout({ size, opacity, swap }: TouchLayout): void {
+  setLayout({ size, opacity, swap, simple, autoFire }: TouchLayout): void {
+    this.simple = simple;
+    if (!simple) this.setLocked(false);
+    this.root.classList.toggle('simple', simple);
+    this.root.classList.toggle('auto-fire', simple && autoFire);
     this.radius = STICK_RADIUS * size;
     this.root.style.setProperty('--size', String(size));
     this.root.style.setProperty('--opacity', String(opacity));
@@ -173,6 +205,7 @@ export class TouchInput {
 
   reset(): void {
     this.releaseStick();
+    this.setLocked(false);
     this.looks.clear();
     this.dx = this.dy = 0;
     for (const [name, pointers] of this.held) {
@@ -183,8 +216,9 @@ export class TouchInput {
 
   read(out: InputState): void {
     const on = (name: ButtonName) => (this.held.get(name)!.size > 0 ? 1 : 0);
-    out.moveX = this.move.x;
-    out.moveZ = this.move.y === 0 ? 0 : -this.move.y;
+    const { x, y } = this.simple ? stickResponse(this.move.x, this.move.y) : this.move;
+    out.moveX = x;
+    out.moveZ = this.locked ? 1 : y === 0 ? 0 : -y;
     out.moveY = on('up') - on('down');
     out.roll = on('rollRight') - on('rollLeft');
     out.yaw = out.pitch = 0;
