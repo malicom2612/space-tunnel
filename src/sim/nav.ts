@@ -1,4 +1,5 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { raycast, type Walls } from './collision';
 import type { Plan } from '../world/plan';
 
 export interface NavNode {
@@ -82,4 +83,22 @@ export class NavGraph {
     }
     return [];
   }
+}
+
+/**
+ * `dir` itself when the way ahead is free, else the closest direction around the
+ * obstacle. For pillars and crates that stand between two waypoints.
+ */
+export function detour(walls: Walls, from: Vector3, dir: Vector3, reach = 4): Vector3 {
+  if (raycast(walls, from, dir, reach) === null) return dir;
+  const side = Vector3.Cross(Math.abs(dir.y) < 0.9 ? Vector3.Up() : Vector3.Right(), dir);
+  side.normalize();
+  const lift = Vector3.Cross(dir, side);
+  for (const angle of [0.6, 1.1, 1.6]) {
+    for (const axis of [side, side.scale(-1), lift, lift.scale(-1)]) {
+      const d = dir.scale(Math.cos(angle)).addInPlace(axis.scale(Math.sin(angle)));
+      if (raycast(walls, from, d, reach) === null) return d;
+    }
+  }
+  return dir;
 }

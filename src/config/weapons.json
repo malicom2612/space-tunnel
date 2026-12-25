@@ -28,14 +28,14 @@
   },
   "gunnerShot": { "damage": 9, "speed": 24, "life": 3, "radius": 0.3 },
   "turretShot": { "damage": 5, "speed": 34, "life": 2, "radius": 0.2 },
-  "bossShot": { "damage": 8, "speed": 26, "life": 3, "radius": 0.35 },
+  "bossShot": { "damage": 5, "speed": 24, "life": 3, "radius": 0.35 },
   "bossMissile": {
-    "damage": 14,
+    "damage": 11,
     "speed": 14,
     "life": 6,
     "radius": 0.45,
     "splash": 2.5,
     "turnRate": 1.5
   },
-  "bossNova": { "damage": 10, "speed": 15, "life": 4, "radius": 0.45 }
+  "bossNova": { "damage": 8, "speed": 15, "life": 4, "radius": 0.45 }
 }

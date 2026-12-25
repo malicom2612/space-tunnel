@@ -16,6 +16,10 @@ export interface InputState {
   lookYaw: number;
   lookPitch: number;
   fire: boolean;
+  /** Secondary weapon. */
+  fire2: boolean;
+  /** Weapon changes not yet applied: +1 = next, -1 = previous. */
+  cycle: number;
 }
 
 export function createInputState(): InputState {
@@ -29,5 +33,7 @@ export function createInputState(): InputState {
     lookYaw: 0,
     lookPitch: 0,
     fire: false,
+    fire2: false,
+    cycle: 0,
   };
 }

@@ -181,5 +181,5 @@ view.engine.runRenderLoop(() => {
 
 if (debug) {
   // Read-only peek for automated browser checks.
-  Object.assign(window, { __game: { ship, bolts, input, view } });
+  Object.assign(window, { __game: { ship, bolts, input, view, level } });
 }

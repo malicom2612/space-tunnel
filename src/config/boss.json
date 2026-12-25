@@ -28,9 +28,9 @@
     }
   ],
   "weakPoints": {
-    "ventLeft": { "offset": [-3.7, 2.3, 0.3], "radius": 1.25, "health": 300 },
-    "ventRight": { "offset": [3.7, 2.3, 0.3], "radius": 1.25, "health": 300 },
-    "generator": { "offset": [0, 0.8, -3.7], "radius": 1.5, "health": 420 },
-    "core": { "offset": [0, 0.2, 3.7], "radius": 1.35, "health": 600 }
+    "ventLeft": { "offset": [-3.7, 2.3, 0.3], "radius": 1.25, "health": 190 },
+    "ventRight": { "offset": [3.7, 2.3, 0.3], "radius": 1.25, "health": 190 },
+    "generator": { "offset": [0, 0.8, -3.7], "radius": 1.5, "health": 250 },
+    "core": { "offset": [0, 0.2, 3.7], "radius": 1.35, "health": 480 }
   }
 }
